@@ -112,8 +112,10 @@ connections, file transfers and closing sessions have separate counts. A login
 or control reply is not displayed as an active file transfer. Transfer progress
 shows a total only when the server knows it.
 
-The five saver choices are Starfield, 387 Sculpture, 387 Mandelbrot, Island
-and Off. Island is the default when no saved choice exists. The screensaver
+The saver choices are Starfield, 387 Sculpture, 387 Mandelbrot, Island,
+Monkey Island 2 and Off. Island is the default when no saved choice exists.
+Monkey Island 2 needs VGA and a room pack in C:\LOCSHELL\MI2, extracted from
+your own copy of the game; without one it falls back to the starfield. The screensaver
 view initially highlights the saved choice. Preview uses the highlighted
 choice without changing the saved saver.
 An idle timeout of 0 disables automatic saving. A key or mouse event wakes a

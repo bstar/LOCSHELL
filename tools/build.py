@@ -30,9 +30,14 @@ if shell_source:
 
 shutil.copyfile(R/'management/MATHSAVE.H', S/'APPS/FTPSRV/MATHSAVE.H')
 shutil.copyfile(R/'management/ISLANDSAV.H', S/'APPS/FTPSRV/ISLANDSAV.H')
+shutil.copyfile(R/'management/MI2SAV.H', S/'APPS/FTPSRV/MI2SAV.H')
 SCENE=Path(os.environ.get('DOS_SCENES_SOURCE',R/'third_party/dos-scenes/src'))
 if not (SCENE/'runtime.c').is_file():
  raise SystemExit('Initialize the dos-scenes submodule or set DOS_SCENES_SOURCE to its src directory.')
+# The Monkey Island 2 saver needs the DOS Scenes VGA runtime (vgascene.c). It is
+# linked into LOCSHELL.EXE only; classic FTPSRV.EXE keeps the Island-only list.
+mi2_saver=bool(shell_source) and (SCENE/'vgascene.c').is_file()
+MI2_NAMES=('Begin','Step','End','Key','GetVolume','Frames','SceneTicks','Error','Adlib','Fault','Twinkles','Load','Unload','KeepText','HighParagraphs','LowParagraphs')
 # Apply the tested compact cloud/XMS music integration to a build-local copy.
 # The pinned upstream submodule and any supplied checkout stay untouched.
 scene_stage=B/'scenes'
@@ -48,14 +53,16 @@ for name in ('packet','arp','dns','eth','ip','tcp','tcpsockm','utils','timer','t
  run(['wpp',str(S/'TCPLIB'/(name.upper()+'.CPP')),'-0','-ml','-s','-ei','-zp2','-dCFG_H="FTPSRV.CFG"','-i='+str(S/'TCPINC'),'-i='+str(S/'INCLUDE'),'-i='+str(S/'APPS/FTPSRV')])
 run(['wasm','-0','-ml',str(S/'TCPLIB/IPASM.ASM')])
 for name in ('FTPSRV','FTPCL','FTPUSR'):
- run(['wpp',str(S/'APPS/FTPSRV'/(name+'.CPP')),*(['-dLOC_SHELL_EMBEDDED'] if shell_source else []),*(['-dLOC_SHELL_TEST'] if os.environ.get('DOS_SHELL_TEST') else []),'-0','-ml','-s','-ei','-zp2','-dCFG_H="FTPSRV.CFG"','-i='+str(S/'TCPINC'),'-i='+str(S/'INCLUDE')])
+ run(['wpp',str(S/'APPS/FTPSRV'/(name+'.CPP')),*(['-dLOC_SHELL_EMBEDDED'] if shell_source else []),*(['-dDA_MI2_SAVER'] if mi2_saver else []),*(['-dLOC_SHELL_TEST'] if os.environ.get('DOS_SHELL_TEST') else []),'-0','-ml','-s','-ei','-zp2','-dCFG_H="FTPSRV.CFG"','-i='+str(S/'TCPINC'),'-i='+str(S/'INCLUDE')])
 run(['wcc','-q','-0','-ml','-os','-s','-fo=heapwalk.o',str(R/'third_party/watcom-heap/heapwalk.c')])
 run(['wcc','-q','-3','-ml','-ot','-ol','-oi','-oe=100','-s','-zro','-fpi87','-fp3',str(R/'management/mathsave.c')])
 run(['wcc','-q','-0','-ml','-os','-s','-dDOS_SCENES_EMBEDDED',*(['-dDOS_SCENES_COMPACT_CLOUD','-dDOS_SCENES_COMPACT_MUSIC'] if shell_source else []),'-fo=island.o',str(SCENE/'runtime.c')])
+if mi2_saver:
+ run(['wcc','-q','-0','-ml','-os','-s','-zt=64','-dDOS_SCENES_EMBEDDED',*['-dds%s=mv%s'%(n,n) for n in MI2_NAMES],'-fo=mi2.o',str(SCENE/'vgascene.c')])
 if shell_source:
  for name in ('library','memory','memory_dos','learn','launch','locshell'):
-  run(['wcc','-q','-0','-ml','-os','-s','-dDS_NETWORK_EMBEDDED','-zt=256','-fo=ds_'+name+'.o',str(Path(shell_source)/(name+'.c'))])
-network_objects=[p.name for p in B.glob('*.o') if not p.name.startswith('ds_') and p.stem.upper()!='FTPSRV']
+  run(['wcc','-q','-0','-ml','-os','-s','-dDS_NETWORK_EMBEDDED',*(['-dLOC_MI2_SAVER'] if mi2_saver else []),'-zt=256','-fo=ds_'+name+'.o',str(Path(shell_source)/(name+'.c'))])
+network_objects=[p.name for p in B.glob('*.o') if not p.name.startswith('ds_') and p.stem.upper()!='FTPSRV' and p.name!='mi2.o']
 run(['wlink','system','dos' ,'option','map','option','eliminate','option','stack='+('16384' if shell_source else '4096'),'name',('LOCSHELL.EXE' if shell_source else 'FTPSRV.EXE'),'file',','.join(p.name for p in B.glob('*.o'))])
 run(['wcl','-q','-bt=dos','-0','-ms','-os','-k4096',*(['-dLOC_AGENT_SCREEN','-i='+str(B)] if shell_source else []),*(['-dLOC_AGENT_TEST'] if shell_source and os.environ.get('DOS_SHELL_TEST') else []),'-fe=DOSAGENT.EXE',str(R/'management/agent.c')])
 

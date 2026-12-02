@@ -1452,6 +1452,9 @@ void doSite( FtpClient *client, char *nextTokenPtr ) {
   nextTokenPtr = Utils::getNextToken( nextTokenPtr, siteCmd, 10 );
 
   if ( stricmp( siteCmd, "agent" ) == 0 ) { client->addToOutput("211 DOSCTL protocol=2 ftp=2 jobs=1 labels=1 savers=1 mathrev=4 sculptseed=1 island=1"
+#ifdef DA_MI2_SAVER
+      " mi2=1"
+#endif
 #ifdef LOC_SHELL_EMBEDDED
       " locshell=23 layout=2 saverselect=1 statusrows=2 ramfit=1 bootreq=1 dashboard=1 recent=1 autoreload=1"
 #endif
@@ -1506,9 +1509,17 @@ void doSite( FtpClient *client, char *nextTokenPtr ) {
       daPreviewPending=1;
       client->addToOutput("211 Preview queued until clients disconnect" _NL_);
     } else if (!*action) {
-      client->addToOutput_var("211 SAVER selected=%s kind=%u seed=%lu frames=%lu ticks=%lu first_ticks=%lu island_frames=%lu island_ticks=%lu island_error=%u island_adlib=%u island_fault=%u island_volume=%u island_twinkles=%u" _NL_,
+      client->addToOutput_var("211 SAVER selected=%s kind=%u seed=%lu frames=%lu ticks=%lu first_ticks=%lu island_frames=%lu island_ticks=%lu island_error=%u island_adlib=%u island_fault=%u island_volume=%u island_twinkles=%u"
+#ifdef DA_MI2_SAVER
+        " mi2_frames=%lu mi2_ticks=%lu mi2_error=%u mi2_adlib=%u mi2_fault=%u mi2_volume=%u mi2_high=%u mi2_low=%u"
+#endif
+        _NL_,
         daSaverKeys[daSaver], msLastKind, msLastSeed, msFrames, msElapsedTicks, msFirstFrameTicks,
-        isFrames,isSceneTicks,isError,isAdlib,isFault,isGetVolume(),dsTwinkles);
+        isFrames,isSceneTicks,isError,isAdlib,isFault,isGetVolume(),dsTwinkles
+#ifdef DA_MI2_SAVER
+        ,mvFrames,mvSceneTicks,mvError,mvAdlib,mvFault,mvGetVolume(),daMi2High,daMi2Low
+#endif
+        );
     } else client->addToOutput("501 Use SITE SAVER [SELECT name | PREVIEW [name]]" _NL_);
   }
   else if ( stricmp( siteCmd, "stats" ) == 0 ) {

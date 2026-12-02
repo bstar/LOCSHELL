@@ -115,6 +115,16 @@ saved selection; `DOSAGENT_IDLE=0` disables activation. Place a scene pack in
 accepts any compatible pack, including the original Night Coast demo shipped
 with dos-scenes. Missing assets fall back to the existing starfield.
 
+LOC SHELL builds add a sixth choice, Monkey Island 2 (`SITE SAVER SELECT mi2`),
+when `DOS_SCENES_SOURCE` has the VGA runtime (`src/vgascene.c`). It plays a
+256-colour SCUMM room with its palette cycles and AdLib loop from
+`C:\LOCSHELL\MI2` (`SCENE.VGA`, `PLAYLIST.CFG` and its `.OPL` files). The music
+is loaded into an upper memory block when DOS has one and freed on wake. No MI2
+art ships with LOC SHELL: extract the pack from your own copy of the game.
+`SITE AGENT` adds `mi2=1` and `SITE SAVER` adds `mi2_*` counters. Test it with
+`tools/test_mi2.py`, which uses the redistributable dos-scenes VGA demo, or
+`MI2_PACK=/path/to/MI2` for an extracted room.
+
 During scene playback, `+` / `-` adjust and remember the AdLib level in the pack's
 `VOLUME.CFG`; `M` toggles mute and `N` advances the playlist. Other keys wake the
 dashboard. A connected FTP client wakes it immediately. Authenticated clients

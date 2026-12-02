@@ -1,7 +1,13 @@
 static const char *view_names[]={"Games","FTP server","Clients","Transfers","Activity","Screensavers","Tools","Dashboard"};
 static int view_sel[8],view_top[8];
 static int saver_selection_loaded;
+/* Must match daSaverNames in DASHBOARD.H; LOC_MI2_SAVER is set when the build links it. */
+#ifdef LOC_MI2_SAVER
+static const char*saver_names[]={"Starfield","387 Sculpture","387 Mandelbrot","Island","Monkey Island 2","Off"};
+#else
 static const char*saver_names[]={"Starfield","387 Sculpture","387 Mandelbrot","Island","Off"};
+#endif
+#define SAVER_COUNT ((int)(sizeof saver_names/sizeof *saver_names))
 static void view_footer(const char *text) {
  put(26,1,54,A_PANEL,nav_focus>=0?"Up/Down Choose Enter Open Tab/Esc Content":text);
 }
@@ -63,7 +69,7 @@ static void network_view_draw(int inactive) {
  unsigned a=inactive?A_IDLE:A_NORMAL;
  static const char *states[]={"Unavailable","Starting","Running","Stopping","Stopped"};
  ds_net_snapshot(&s);shell_frame(inactive);
- if(shell_view==5&&!saver_selection_loaded){view_sel[5]=s.saver<5?s.saver:0;saver_selection_loaded=1;}
+ if(shell_view==5&&!saver_selection_loaded){view_sel[5]=s.saver<SAVER_COUNT?s.saver:0;saver_selection_loaded=1;}
  put(LIST_X,2,CONTENT_W,a,view_names[shell_view]);
 
  if(shell_view==1) {
@@ -97,7 +103,7 @@ static void network_view_draw(int inactive) {
   if(!n)put(LIST_X,7,CONTENT_W,a,"No server activity recorded in this session.");
   view_footer("Tab Menu Arrows Scroll PgUp/PgDn Page");
  } else if(shell_view==5) {
-  for(i=0;i<5;i++){sprintf(line,"%c %s",i==(int)s.saver?'*':' ',saver_names[i]);put(LIST_X,5+i,CONTENT_W,i==view_sel[5]?A_SELECT:a,line);}
+  for(i=0;i<SAVER_COUNT;i++){sprintf(line,"%c %s",i==(int)s.saver?'*':' ',saver_names[i]);put(LIST_X,5+i,CONTENT_W,i==view_sel[5]?A_SELECT:a,line);}
   sprintf(line,"Idle timeout: %u seconds%s",s.idle,s.idle?"":" (disabled)");put(LIST_X,12,CONTENT_W,a,line);
   button(23,15,22,"Preview",0);button(51,15,26,"Set timeout",0);
   view_footer("Tab Menu Enter Apply P Preview I Timeout");
@@ -112,11 +118,11 @@ static int network_input(int k){DNSnapshot s;DNClient c;int *sel=&view_sel[shell
  if(k==27){shell_view=0;main_valid=0;return 1;}
  if(shell_view==1){if(k=='s'||k=='S')network_action(DN_START,0);else if(k=='x'||k=='X')network_action(DN_STOP,0);else if(k=='r'||k=='R')network_action(DN_RESTART,0);else if(k=='a'||k=='A')network_action(DN_AUTOSTART,!s.autostart);else if(k=='b'||k=='B')network_action(DN_BEEP,!s.beeper);else if(k==-1){if(over(LIST_X,10,CONTENT_W,1))network_action(DN_AUTOSTART,!s.autostart);if(over(LIST_X,11,CONTENT_W,1))network_action(DN_BEEP,!s.beeper);if(over(23,15,15,1))network_action(DN_START,0);if(over(43,15,15,1))network_action(DN_STOP,0);if(over(63,15,15,1))network_action(DN_RESTART,0);}return 1;}
  if(shell_view==2||shell_view==3){for(i=0;ds_net_client(i,&c);i++)if(shell_view==2||c.transferring){if(count==*sel)found=i;count++;}}
- else count=shell_view==5?5:shell_view==6?14:32;
+ else count=shell_view==5?SAVER_COUNT:shell_view==6?14:32;
  if(shell_view==4){if(k==K_UP&&*top)(*top)--;if(k==K_DOWN&&*top<31)(*top)++;if(k==K_PGUP)*top=*top>18?*top-18:0;if(k==K_PGDN)*top=*top<13?*top+18:31;while(*top&&!ds_net_log(*top,msg,sizeof msg))(*top)--;return 1;}
  if(k==K_UP&&*sel>0)(*sel)--;if(k==K_DOWN&&*sel+1<count)(*sel)++;if(k==K_PGUP)*sel=*sel>10?*sel-10:0;if(k==K_PGDN)*sel=*sel+10<count?*sel+10:count?count-1:0;
  if(*sel>=count)*sel=count?count-1:0;if(*top>*sel)*top=*sel;if(*sel>=*top+(shell_view==2||shell_view==3?17:19))*top=*sel-(shell_view==2||shell_view==3?16:18);
- if(k==-1){if(shell_view==5){if(mx>=LIST_X&&mx<80&&my>=5&&my<10){*sel=my-5;network_action(DN_SAVER,*sel);}if(over(23,15,22,1))network_action(DN_PREVIEW,(unsigned)view_sel[5]);if(over(51,15,26,1))network_idle_edit();}else {int first=(shell_view==2||shell_view==3)?6:4,rows=(shell_view==2||shell_view==3)?17:19;if(mx>=LIST_X&&mx<80&&my>=first&&my<first+rows&&*top+my-first<count)*sel=*top+my-first;}return 1;}
+ if(k==-1){if(shell_view==5){if(mx>=LIST_X&&mx<80&&my>=5&&my<5+SAVER_COUNT){*sel=my-5;network_action(DN_SAVER,*sel);}if(over(23,15,22,1))network_action(DN_PREVIEW,(unsigned)view_sel[5]);if(over(51,15,26,1))network_idle_edit();}else {int first=(shell_view==2||shell_view==3)?6:4,rows=(shell_view==2||shell_view==3)?17:19;if(mx>=LIST_X&&mx<80&&my>=first&&my<first+rows&&*top+my-first<count)*sel=*top+my-first;}return 1;}
  if(shell_view==5){if(k==13)network_action(DN_SAVER,*sel);if(k=='p'||k=='P')network_action(DN_PREVIEW,(unsigned)view_sel[5]);if(k=='i'||k=='I')network_idle_edit();}
  if(shell_view==6&&(k==13||k=='h'||k=='H'))network_utility_run(*sel,k!=13);
  if((shell_view==2||shell_view==3)&&found>=0){if(k=='d'||k=='D')network_action(DN_DISCONNECT,found);if(k==13&&ds_net_client(found,&c)){sprintf(msg,"%s at %s: %s. %lu bytes, %lu seconds. %s",c.user,c.address,c.status,c.bytes,c.seconds,c.file);info(msg);}}

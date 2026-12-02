@@ -41,14 +41,30 @@ static int daPreviewPending=0;
 static int daPreviewChoice=-1,daPreviewRestore=-1;
 #ifdef DA_ISLAND_SAVER
 #include "ISLANDSAV.H"
-#define DA_SAVER_COUNT 5
-#define DA_SAVER_OFF 4
 #ifndef DA_ISLAND_DIRECTORY
 #define DA_ISLAND_DIRECTORY "C:\\LOCSHELL\\ISLAND"
 #endif
 static int daIsland=0;
+#ifdef DA_MI2_SAVER
+/* Monkey Island 2 room 109: the DOS Scenes VGA runtime, linked under mv* names. */
+#include "MI2SAV.H"
+#define DA_SAVER_COUNT 6
+#define DA_SAVER_MI2 4
+#define DA_SAVER_OFF 5
+#ifndef DA_MI2_DIRECTORY
+#define DA_MI2_DIRECTORY "C:\\LOCSHELL\\MI2"
+#endif
+static int daMi2=0;
+/* Where the last activation put its music: upper vs conventional paragraphs. */
+static unsigned daMi2High=0,daMi2Low=0;
+static const char *daSaverNames[DA_SAVER_COUNT]={"Starfield","387 Sculpture","387 Mandelbrot","Island","Monkey Island 2","Off"};
+static const char *daSaverKeys[DA_SAVER_COUNT]={"stars","sculpture","mandelbrot","island","mi2","off"};
+#else
+#define DA_SAVER_COUNT 5
+#define DA_SAVER_OFF 4
 static const char *daSaverNames[DA_SAVER_COUNT]={"Starfield","387 Sculpture","387 Mandelbrot","Island","Off"};
 static const char *daSaverKeys[DA_SAVER_COUNT]={"stars","sculpture","mandelbrot","island","off"};
+#endif
 #else
 #define DA_SAVER_COUNT 4
 #define DA_SAVER_OFF 3
@@ -116,7 +132,11 @@ static void daFontCopy(int restore){unsigned s2,s4,g4,g5,g6,si,gi;unsigned i;
  daSetReg(0x3c4,2,s2);daSetReg(0x3c4,4,s4);daSetReg(0x3ce,4,g4);daSetReg(0x3ce,5,g5);daSetReg(0x3ce,6,g6);outp(0x3c4,si);outp(0x3ce,gi);
 }
 static void daGraphicsLeave(void);
-static int daGraphicsEnter(void){union REGS r;struct SREGS seg;unsigned si,map,i;char *backend=getenv("DOSAGENT_VIDEO");
+static void daStarPalette(void){unsigned i;
+ outp(0x3c8,0);outp(0x3c9,0);outp(0x3c9,0);outp(0x3c9,0);
+ for(i=1;i<32;i++){outp(0x3c9,i*2+1);outp(0x3c9,i*2+1);outp(0x3c9,i*2+1);}
+}
+static int daGraphicsEnter(void){union REGS r;struct SREGS seg;unsigned si,map;char *backend=getenv("DOSAGENT_VIDEO");
  if(backend&&!stricmp(backend,"text"))return 0;
  r.x.ax=0x1a00;int86(0x10,&r,&r);if(r.h.al!=0x1a||(r.h.bl!=7&&r.h.bl!=8))return 0;
  daOldMode=*((unsigned char far *)MK_FP(0x40,0x49));
@@ -129,8 +149,7 @@ static int daGraphicsEnter(void){union REGS r;struct SREGS seg;unsigned si,map,i
  daFontCopy(0);r.x.ax=0x13;int86(0x10,&r,&r);
  if(*((unsigned char far *)MK_FP(0x40,0x49))!=0x13){daGraphicsLeave();return 0;}
  /* One-byte pixels on GD5422, standard VGA timings, no bank switches/clock tweaks. */
- outp(0x3c8,0);outp(0x3c9,0);outp(0x3c9,0);outp(0x3c9,0);
- for(i=1;i<32;i++){outp(0x3c9,i*2+1);outp(0x3c9,i*2+1);outp(0x3c9,i*2+1);}
+ daStarPalette();
  return 1;
 }
 static void daGraphicsLeave(void){union REGS r;struct SREGS seg;
@@ -234,6 +253,10 @@ static void daWake(void){unsigned i;union REGS r;if(!daSleeping)return;
 #ifdef DA_ISLAND_SAVER
  if(daIsland){isEnd();daIsland=0;}
 #endif
+#ifdef DA_MI2_SAVER
+ /* Release the music blocks too, so nothing stays allocated across a game launch. */
+ if(daMi2){mvEnd();mvUnload();daMi2=0;}
+#endif
 #ifdef DA_GRAPHICS_SAVER
  if(daMath){msEnd();daMath=0;}
  if(daGraphics)daGraphicsLeave();
@@ -251,6 +274,9 @@ static int daKey(void){return daActivity();}
 static int daHandleKey(unsigned key){
 #ifdef DA_ISLAND_SAVER
  if(daIsland && isKey(key))return 1;
+#ifdef DA_MI2_SAVER
+ if(daMi2 && mvKey(key))return 1;
+#endif
 #else
  (void)key;
 #endif
@@ -308,6 +334,14 @@ static void daPoll(int active){unsigned long now=daNow();unsigned i;
   daIsland=0;
   if(daGraphics && daSaver==3)daIsland=isBegin(DA_ISLAND_DIRECTORY);
 #endif
+#ifdef DA_MI2_SAVER
+  daMi2=0;
+  if(daGraphics && daSaver==DA_SAVER_MI2){
+   daMi2=mvBegin(DA_MI2_DIRECTORY);daMi2High=mvHighParagraphs;daMi2Low=mvLowParagraphs;
+   /* Missing assets or memory: free anything loaded and show the starfield. */
+   if(!daMi2){mvUnload();daStarPalette();}
+  }
+#endif
   daMath=0;if(daGraphics&&daFpu&&(daSaver==1||daSaver==2)){
 #ifdef DA_TEST_SEED
    daMath=msBegin(daSaver,DA_TEST_SEED);
@@ -334,6 +368,9 @@ static void daPoll(int active){unsigned long now=daNow();unsigned i;
     polls rather than waiting for the starfield's frame timer. */
 #ifdef DA_ISLAND_SAVER
  if(daIsland){isStep();return;}
+#endif
+#ifdef DA_MI2_SAVER
+ if(daMi2){mvStep();return;}
 #endif
  if(daMath){msStep(daPixels);return;}
 #endif

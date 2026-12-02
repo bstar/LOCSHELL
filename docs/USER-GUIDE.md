@@ -175,7 +175,8 @@ A green check is a memory guide, not a promise about every level, save or device
 4. Press **I** to set the idle delay. Zero disables automatic saving.
 
 Island is the default when no choice was saved. The full LOC SHELL package
-includes its scene files. Sculpture and Mandelbrot need a compatible math coprocessor. If the
+includes its scene files. Monkey Island 2 needs VGA and a room pack in
+`C:\LOCSHELL\MI2` made from your own copy of the game; it is not included. Sculpture and Mandelbrot need a compatible math coprocessor. If the
 required hardware, files or memory are unavailable, a fallback may be used.
 
 ## If something goes wrong
