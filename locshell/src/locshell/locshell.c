@@ -79,6 +79,7 @@ static int view_input(int);
 static void choose_group(int);
 static void shell_frame(int);
 static void view_footer(const char *);
+static void view_notice(const char *);
 static void status_draw(void);
 static void status_poll(void);
 static int status_needs_paint=1;
@@ -124,6 +125,103 @@ static void put(int x, int y, int w, unsigned a, const char *s) {
         if (x + i >= 0)
             screen[y * 80 + x + i] = (a << 8) | c;
     }
+}
+/* Key hints, CUA / Turbo Vision style: text between ~ marks is a key or
+   mnemonic and is drawn bright white; the rest is the label. On the grey
+   panel labels stay black; on white-on-blue body text the labels dim to grey
+   so the keys stand out. Idle, disabled and selected text stays plain. Only
+   for constant strings: notices and titles may contain ~ (PROGRA~1). */
+static void put_keys(int x, int y, int w, unsigned a, const char *s) {
+    unsigned label = a, key = a;
+    int i, hot = 0;
+    if (a != A_IDLE && a != 0x78 && (a & 0xf0) != 0xf0 && (a & 0xf0) != 0x00) {
+        key = (a & 0xf0) | 0x0f;
+        if ((a & 0x0f) == 0x0f)
+            label = (a & 0xf0) | 0x07;
+    }
+    for (i = 0; i < w; i++) {
+        while (*s == '~') {
+            hot = !hot;
+            s++;
+        }
+        put(x + i, y, 1, hot ? key : label, *s ? s : "");
+        if (*s)
+            s++;
+    }
+}
+/* The key hints on the menu bar (row 1) are clickable: a click on an item acts
+   as its key. footer_draw records what it drew; inactive frames (dialogs,
+   menus) clear it so a click there never reaches the view underneath. */
+static const char *hint_text;
+static int hint_live;
+static int hint_x;
+static int hint_key(const char *s, int n) {
+    static const struct { const char *name; int key; } named[] = {
+        {"Tab", 9}, {"Space", 32}, {"Enter", 13}, {"Esc", 27}, {"Backspace", 8}, {"PgUp", 329}, {"PgDn", 337},
+        {"F1", 315}, {"F2", 316}, {"F3", 317}, {"F4", 318}, {"F5", 319}, {"F6", 320},
+        {"F7", 321}, {"F8", 322}, {"F9", 323}, {"F10", 324}};
+    int i;
+    if (n == 1 && isalnum((unsigned char)*s))
+        return tolower((unsigned char)*s);
+    for (i = 0; i < (int)(sizeof named / sizeof *named); i++)
+        if ((int)strlen(named[i].name) == n && !strncmp(named[i].name, s, n))
+            return named[i].key;
+    return -1;
+}
+/* Items are separated by two spaces. A click on a key token is that key;
+   a click elsewhere in the item is the item's first key. */
+static int hint_click(int k) {
+    const char *s = hint_text, *item_key = 0, *hit = 0, *tok = 0;
+    int col, item_n = 0, hit_n = 0, hot = 0, in_item = 0, found = 0;
+    if (k != -1 || !s || my != 1 || mx < hint_x)
+        return k;
+    for (col = hint_x; *s; s++) {
+        if (*s == '~') {
+            hot = !hot;
+            if (hot)
+                tok = s + 1;
+            else {
+                if (!item_key) {
+                    item_key = tok;
+                    item_n = (int)(s - tok);
+                }
+                if (hit == tok)
+                    hit_n = (int)(s - tok);
+            }
+            continue;
+        }
+        if (*s == ' ' && s[1] == ' ' && !hot) {
+            if (found)
+                break;
+            item_key = 0;
+            in_item = 0;
+        } else if (*s != ' ')
+            in_item = 1;
+        if (col == mx) {
+            if (*s == ' ' && !in_item)
+                return k;
+            found = 1;
+            if (hot)
+                hit = tok;
+        }
+        col++;
+    }
+    if (!found)
+        return k;
+    if (hit && hit_n)
+        k = hint_key(hit, hit_n);
+    else if (item_key)
+        k = hint_key(item_key, item_n);
+    else
+        return -1;
+    return k;
+}
+/* A dialog's keys go in the same place as a view's: the hint bar on row 1,
+   clickable. Call after main_draw(1). */
+static void dialog_keys(const char *keys) {
+    put_keys(25, 1, 55, A_PANEL, keys);
+    hint_text = keys;
+    hint_x = 25;
 }
 static void cell(int x, int y, unsigned a, unsigned char c) {
     char s[2];
@@ -264,7 +362,11 @@ static void present(void) {
         drawn_cursor_y = cursor_y;
     }
 }
+static int event_raw(void);
 static int event(void) {
+    return hint_click(event_raw());
+}
+static int event_raw(void) {
 #ifdef LOCSHELL_INPUT_TEST
     extern int ds_test_event(void);
     return ds_test_event();
@@ -388,9 +490,16 @@ static void window(int x, int y, int w, int h, const char *title) {
     put(x + (w - len) / 2, y, len, 0x0f, title);
     cell(x + 1, y, 0x70, 254);
 }
+static int key_len(const char *s) {
+    int n = 0;
+    for (; *s; s++)
+        if (*s != '~')
+            n++;
+    return n;
+}
 static void button(int x, int y, int w, const char *name, int focused) {
     fill(x, y, w, 1, focused ? 0x0f : 0x70);
-    put(x + (w - (int)strlen(name)) / 2, y, (int)strlen(name), focused ? 0x0f : 0x70, name);
+    put_keys(x + (w - key_len(name)) / 2, y, key_len(name), focused ? 0x0f : 0x70, name);
     cell(x - 1, y, 0x70, focused ? 91 : 32);
     cell(x + w, y, 0x70, focused ? 93 : 32);
 }
@@ -512,10 +621,10 @@ static void list_scrollbar(void) {
         cell(SCROLL_X, LIST_Y + (int)((long)scroll * (NROWS - 1) / (nrows - NROWS)), A_NORMAL, 219);
 }
 static void list_detail(int inactive) {
-    const char *text = "Enter opens a group; Backspace returns.";
-    int item = current_item();
-    if (item >= 0) text = lb_entries[item]->title;
-    put(LIST_X, 22, CONTENT_W, inactive ? A_IDLE : A_NORMAL, text);
+    /* The selected title is already highlighted in the list; only group
+       listings get a hint here. */
+    put_keys(LIST_X, 22, CONTENT_W, inactive ? A_IDLE : A_NORMAL,
+             current_item() >= 0 ? "" : "~Enter~ Open group  ~Esc~ Dashboard");
 }
 static void main_draw(int inactive) {
     int i;
@@ -540,9 +649,9 @@ static void main_draw(int inactive) {
             list_detail(0);
         if (nav_focus != drawn_nav || strcmp(notice, drawn_notice)) {
             if (*notice)
-                view_footer(notice);
+                view_notice(notice);
             else
-                view_footer("Tab Menu Enter Run F4 RAM F6 FTP F7 Learn F9 Report");
+                view_footer("~Tab~ Nav  ~Enter~ Run  ~F4~ RAM  ~F6~ FTP  ~F7~ Learn  ~F9~ Report");
         }
         goto remember;
     }
@@ -560,8 +669,8 @@ static void main_draw(int inactive) {
         list_row(i, inactive);
     list_scrollbar();
     list_detail(inactive);
-    if (*notice) view_footer(notice);
-    else view_footer("Tab Menu Enter Run F4 RAM F6 FTP F7 Learn F9 Report");
+    if (*notice) view_notice(notice);
+    else view_footer("~Tab~ Nav  ~Enter~ Run  ~F4~ RAM  ~F6~ FTP  ~F7~ Learn  ~F9~ Report");
 remember:
     if (!inactive) {
         main_valid = 1;
@@ -593,11 +702,12 @@ static int confirm(const char *s) {
     for (;;) {
         main_draw(1);
         window(1, 8, 78, 8, "");
+        dialog_keys("~Y~es  ~N~o  ~Tab~ Switch  ~Enter~ Choose  ~Esc~ Cancel");
         put(3, 10, 74, A_PANEL, s);
         if (strlen(s) > 74)
             put(3, 11, 74, A_PANEL, s + 74);
-        button(30, 14, 9, "Yes", yes);
-        button(42, 14, 9, "No", !yes);
+        button(30, 14, 9, "~Y~es", yes);
+        button(42, 14, 9, "~N~o", !yes);
         k = event();
         if (k == -3 || k == -4 || k == 27)
             return 0;
@@ -605,6 +715,10 @@ static int confirm(const char *s) {
             yes = !yes;
         else if (k == 13)
             return yes;
+        else if (k == 'y' || k == 'Y')
+            return 1;
+        else if (k == 'n' || k == 'N')
+            return 0;
         else if (k == -1) {
             if (over(29, 14, 11, 1))
                 return 1;
@@ -618,6 +732,7 @@ static void info(const char *s) {
     for (;;) {
         main_draw(1);
         window(2, 8, 76, 7, "");
+        dialog_keys("~Enter~ OK");
         put(4, 10, 72, A_PANEL, s);
         if (strlen(s) > 72)
             put(4, 11, 72, A_PANEL, s + 72);
@@ -632,6 +747,7 @@ static void text_page(const char *title, const char **lines, int count) {
     for (;;) {
         main_draw(1);
         window(4, 4, 70, 17, title);
+        dialog_keys("~\x18\x19~ Scroll  ~PgUp~/~PgDn~ Page  ~Esc~ Close");
         for (i = 0; i < 13; i++)
             if (top + i < count)
                 put(6, 6 + i, 65, A_PANEL, lines[top + i]);
@@ -767,6 +883,7 @@ static void details(LBEntry *e) {
     for (;;) {
         main_draw(1);
         window(4, 2, 71, 21, "Application Details");
+        dialog_keys("~Tab~ Next field  ~Enter~ Choose  ~Esc~ Back");
         for (i = 0; i < 6; i++) {
             x = i % 2 ? 40 : 7;
             y = 4 + (i / 2) * 5;
@@ -827,6 +944,7 @@ static int editor(int index) {
     for (;;) {
         main_draw(1);
         window(4, 2, 71, 21, index < 0 ? "Add Application" : "Edit Application");
+        dialog_keys("~Tab~ Next field  ~Enter~ Choose  ~Esc~ Cancel");
         put(7, 5, 10, A_PANEL, "Title");
         frame(17, 4, 55, 3, A_PANEL);
         input_draw(18, 5, 53, 1, e->title, pos, field == 0);
@@ -1054,6 +1172,7 @@ static int browser(char *result) {
             dt = di - 7;
         main_draw(1);
         window(14, 1, 52, 20, "Select Startup File");
+        dialog_keys("~Tab~ Next field  ~\x18\x19~ Select  ~Enter~ Open  ~Esc~ Cancel");
         put(16, 4, 10, A_PANEL, "File Name:");
         frame(27, 3, 23, 3, A_PANEL);
         input_draw(28, 4, 21, 1, name, pos, field == 0);
@@ -1355,44 +1474,41 @@ static void action(int a) {
         text_page("Change Log", log, sizeof(log) / sizeof(log[0]));
 }
 static int menu(int root) {
-    static const char *file[] = {"Run Selected...       Ctrl+R", "Configure Selected... Ctrl+C",
-                                 "Browse and Run...     Ctrl+F", "Lock...",
-                                 "Exit                  Ctrl+X"};
-    static const char *view[] = {"Back", "Arrange By          >", "Sort By             >", "Dashboard            F2"};
-    static const char *edit[] = {"Add...                Ctrl+A", "Edit...               Ctrl+E",
-                                 "Delete...             Ctrl+D"};
-    static const char *help[] = {"About                 Ctrl+B", "Change Log...         Ctrl+L"};
+    /* ~X~ marks each item's mnemonic (CUA): typing it picks the item. */
+    static const char *file[] = {"~R~un Selected...       Ctrl+R", "~C~onfigure Selected... Ctrl+C",
+                                 "~B~rowse and Run...     Ctrl+F", "~L~ock...",
+                                 "E~x~it                  Ctrl+X"};
+    static const char *view[] = {"~B~ack", "~A~rrange By          >", "~S~ort By             >", "~D~ashboard            F2"};
+    static const char *edit[] = {"~A~dd...                Ctrl+A", "~E~dit...               Ctrl+E",
+                                 "~D~elete...             Ctrl+D"};
+    static const char *help[] = {"~A~bout                 Ctrl+B", "Change ~L~og...         Ctrl+L"};
     static const int file_a[] = {1, 2, 3, 4, 5}, edit_a[] = {7, 8, 9}, help_a[] = {10, 11};
     int x, wide = 31, items = 0, choice = 0, sub = -1, sub_choice = 0, k, i, id = 0, go = 0;
     const char **labels;
     char line[64];
     for (;;) {
-        x = root == 0 ? 1 : root == 1 ? 8 : root == 2 ? 14 : 20;
+        x = 1 + root * 6;
         labels = root == 0 ? file : root == 1 ? view : root == 2 ? edit : help;
         items = root == 0 ? 5 : root == 1 ? 4 : root == 2 ? 3 : 2;
         if (choice >= items)
             choice = 0;
         main_draw(1);
-        put(x, 1,
-            root == 0   ? 4
-            : root == 1 ? 4
-            : root == 2 ? 4
-                        : 4,
-            0x0f,
+        put(x, 1, 4, 0x0f,
             root == 0   ? "File"
             : root == 1 ? "View"
             : root == 2 ? "Edit"
                         : "Help");
         fill(x + 1, 3, wide, items + 2, 0x08);
         window(x, 2, wide, items + 2, "");
+        dialog_keys("~\x18\x19~ Choose  ~\x1b\x1a~ Menus  ~Enter~ Select  ~Esc~ Close");
         for (i = 0; i < items; i++) {
             id = root == 0   ? file_a[i]
                  : root == 2 ? edit_a[i]
                  : root == 3 ? help_a[i]
                  : i == 0    ? ACT_BACK
                              : 0;
-            strcpy(line, root == 0 && i == 3 && locked ? "Unlock..." : labels[i]);
-            put(x + 1, 3 + i, wide - 2, disabled(id) ? 0x78 : i == choice ? 0x0f : 0x70, line);
+            strcpy(line, root == 0 && i == 3 && locked ? "Un~l~ock..." : labels[i]);
+            put_keys(x + 1, 3 + i, wide - 2, disabled(id) ? 0x78 : i == choice ? 0x0f : 0x70, line);
         }
         if (sub >= 0) {
             int sx = x + wide - 1, sy = 4 + sub, ns = sub == 0 ? 7 : 4;
@@ -1414,6 +1530,15 @@ static int menu(int root) {
         go = 0;
         if (k == -3 || k == -4 || k == 27)
             return 0;
+        if (k > 32 && k < 127 && sub < 0)
+            for (i = 0; i < items; i++) {
+                const char *m = strchr(labels[i], '~');
+                if (m && toupper((unsigned char)m[1]) == toupper(k)) {
+                    choice = i;
+                    go = 1;
+                    break;
+                }
+            }
         if (k == K_ALT_F || k == K_ALT_V || k == K_ALT_E || k == K_ALT_H) {
             root = k == K_ALT_F ? 0 : k == K_ALT_V ? 1 : k == K_ALT_E ? 2 : 3;
             choice = 0;
@@ -1443,14 +1568,8 @@ static int menu(int root) {
             go = 1;
         else if (k == -1) {
             if (my == 1) {
-                if (mx >= 1 && mx < 5)
-                    root = 0;
-                else if (mx >= 8 && mx < 12)
-                    root = 1;
-                else if (mx >= 14 && mx < 18)
-                    root = 2;
-                else if (mx >= 20 && mx < 24)
-                    root = 3;
+                if (mx >= 1 && mx < 23 && (mx - 1) % 6 < 4)
+                    root = (mx - 1) / 6;
                 choice = 0;
                 sub = -1;
                 continue;
@@ -1640,8 +1759,8 @@ int main(int argc, char **argv) {
         if(k==316){shell_view=7;nav_focus=-1;main_valid=0;continue;}
         if(k==322){shell_view=(shell_view+1)%8;nav_focus=-1;main_valid=0;continue;}
         if(k==-1&&over(76,0,3,1)){action(ACT_EXIT);continue;}
-        if(k==-1&&my==1&&mx>=1&&mx<24){
-            a=menu(mx<8?0:mx<14?1:mx<20?2:3);
+        if(k==-1&&my==1&&mx>=1&&mx<23&&(mx-1)%6<4){
+            a=menu((mx-1)/6);
             if(a)action(a);
             continue;
         }
@@ -1650,7 +1769,7 @@ int main(int argc, char **argv) {
             if(nav_focus>=0){nav_focus=-1;main_valid=0;}
         }
         if(k==320){shell_view=1;nav_focus=-1;main_valid=0;continue;}
-        if(shell_view!=7&&view_input(k))continue;
+        if(view_input(k))continue;
         if (k == K_ALT_F || k == K_ALT_V || k == K_ALT_E || k == K_ALT_H) {
             a = menu(k == K_ALT_F ? 0 : k == K_ALT_V ? 1 : k == K_ALT_E ? 2 : 3);
             if (a)
@@ -1663,7 +1782,16 @@ int main(int argc, char **argv) {
         if(k==321){learning_page();main_valid=0;continue;}
         if(k==320){network_page(0);main_valid=0;continue;}
         if(k==319){dm_query();dl_index();main_valid=0;strcpy(notice,"Memory and recorded setups refreshed.");continue;}
-        if (k == 24 || k == 27)
+        if (k == 27) {
+            /* Esc goes up a level: out of a group, then to the Dashboard. */
+            if (grouping >= 0 && inside)
+                a = ACT_BACK;
+            else {
+                shell_view = 7;
+                main_valid = 0;
+                continue;
+            }
+        } else if (k == 24)
             a = ACT_EXIT;
         else if (k == 18)
             a = ACT_RUN;

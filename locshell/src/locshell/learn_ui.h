@@ -14,7 +14,7 @@ static void learning_page(void){int item=current_item(),k;unsigned long id;DLRec
   put(4,13,72,A_PANEL,"Peaks are tested budgets; extenders may bypass the allocation monitor.");
   put(4,14,72,A_PANEL,"Confirmation applies to the played session, not every level or save.");
   put(4,16,72,A_PANEL,learn_next==id?"Learning is armed for this game's next Run Selected.":"Ordinary launches have no monitor. L arms one learning run.");
-  put(4,18,72,A_PANEL,"L Learn run   C Confirm current setup   R Reset   Esc Back");
+  dialog_keys("~L~earn run  ~C~onfirm setup  ~R~eset  ~Esc~ Back");
   k=event();if(k==-3||k==-4||k==27||k==13)return;
   if(k=='l'||k=='L'){
 #ifdef DS_NETWORK_EMBEDDED
@@ -41,11 +41,12 @@ static void learning_page(void){int item=current_item(),k;unsigned long id;DLRec
 static void learning_return(void){FILE*f;unsigned long id;DLRecord r;int k,choice=2;
  f=fopen("C:\\LOCSHELL\\LEARN.ASK","r");if(!f)return;if(fscanf(f,"%lx",&id)!=1){fclose(f);return;}fclose(f);if(!dl_latest(id,&r))return;
  if(r.disposition!=DL_PARTIAL){remove("C:\\LOCSHELL\\LEARN.ASK");return;}
- for(;;){main_draw(1);window(2,7,76,11,"Learning session returned");
+ for(;;){main_draw(1);window(2,7,76,11,"Learning session returned");dialog_keys("~Y~es  ~N~o  Not ~s~ure  ~Enter~ Choose");
   put(4,9,72,A_PANEL,"Did gameplay and music work correctly during that session?");
   put(4,10,72,A_PANEL,"For games without music, confirm that expected sound worked.");
-  button(14,14,10,"Yes",choice==0);button(34,14,10,"No",choice==1);button(54,14,12,"Not sure",choice==2);
+  button(14,14,10,"~Y~es",choice==0);button(34,14,10,"~N~o",choice==1);button(54,14,12,"Not ~s~ure",choice==2);
   k=event();if(k==K_LEFT||k==K_RIGHT||k==9)choice=(choice+(k==K_LEFT?2:1))%3;
+  if(k=='y'||k=='Y'||k=='n'||k=='N'||k=='s'||k=='S'){choice=k=='y'||k=='Y'?0:k=='n'||k=='N'?1:2;k=13;}
   if(k==-3||k==-4)return; /* Keep LEARN.ASK for the next shell session. */
   if(k==27)choice=2;if(k==27||k==13){
    if(choice!=2){int i;unsigned long current;

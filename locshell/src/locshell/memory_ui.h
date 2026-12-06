@@ -9,7 +9,7 @@ static void memory_edit(unsigned long id){DMRequirement r,*old=dm_find(id);char 
  for(;;){main_draw(1);window(5,3,70,20,"Memory requirements");put(7,5,66,A_PANEL,"KB required at launch. Use - for unknown; 0 means none.");
   for(i=0;i<6;i++){put(7,7+i*2,34,A_PANEL,labels[i]);input_draw(42,7+i*2,30,1,values[i],pos,field==i);}
   put(7,19,66,A_PANEL,"Include music memory. Unknown audio allocation: use -.");
-  put(7,20,66,A_PANEL,"Enter: next field / save   Esc: cancel   Tab: next field");
+  dialog_keys("~Tab~ Next field  ~Enter~ Next / save  ~Esc~ Cancel");
   k=event();if(k==27)return;
   if(k==9||k==13){if(k==13&&field==5)break;field=(field+1)%6;pos=0;}
   else if(k==K_SHIFT_TAB){field=(field+5)%6;pos=0;}
@@ -48,8 +48,8 @@ static void memory_details(void){int item=current_item(),k;char l[11][100],num[3
   {char mode[9];if(game_boot_requirement(item,mode)){sprintf(l[6],"This game needs boot mode %s; current mode is %.8s.",mode,memory_mode());sprintf(l[7],"Restart and select %.19s, then boot mode %s.",memory_profile(),mode);}}
   strcpy(l[8],"Budget includes the monitor reserve; it is not an exact minimum.");
   strcpy(l[9],"Available DOS includes memory released by shell/server exit.");
-  strcpy(l[10],"E Edit requirements   L Recordings   F5 Refresh   Esc Close");
-  main_draw(1);window(3,4,74,16,"Current launch memory");for(i=0;i<11;i++)put(5,6+i,70,A_PANEL,l[i]);if(*dm_error)put(5,17,70,0x4f,dm_error);
+  *l[10]=0;
+  main_draw(1);window(3,4,74,16,"Current launch memory");for(i=0;i<10;i++)put(5,6+i,70,A_PANEL,l[i]);dialog_keys("~E~dit requirements  ~L~earning  ~F5~ Refresh  ~Esc~ Close");if(*dm_error)put(5,17,70,0x4f,dm_error);
   k=event();if(k==-3||k==-4||k==27||k==13)return;if(k=='l'||k=='L')learning_page();else if(k=='e'||k=='E')memory_edit(id);else if(k==319){dm_query();dl_index();main_valid=0;}
  }
 }

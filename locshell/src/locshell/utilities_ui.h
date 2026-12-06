@@ -6,7 +6,7 @@ static void network_utility_run(int selutil,int help){
   sprintf(path,"C:\\LOCSHELL\\NET\\BIN\\%s.EXE",tool_apps[selutil]);
   if(access(path,0)){info("Utility is not installed in C:\\LOCSHELL\\NET\\BIN.");return;}
   if(help)strcpy(args,"-help");
-  else {args[0]=0;pos=0;for(;;){main_draw(1);window(3,7,74,10,tool_names[selutil]);put(5,9,70,A_PANEL,"Command arguments (use the utility's documented syntax):");input_draw(5,11,68,1,args,pos,1);put(5,14,70,A_PANEL,"Enter Run   Esc Cancel");k=event();if(k==27||k==13)break;if(k!=-2)input_key(args,sizeof args,&pos,k,0);}if(k==27)return;}
+  else {args[0]=0;pos=0;for(;;){main_draw(1);window(3,7,74,10,tool_names[selutil]);put(5,9,70,A_PANEL,"Command arguments (use the utility's documented syntax):");input_draw(5,11,68,1,args,pos,1);dialog_keys("~Enter~ Run  ~Esc~ Cancel");k=event();if(k==27||k==13)break;if(k!=-2)input_key(args,sizeof args,&pos,k,0);}if(k==27)return;}
   if(selutil==0||selutil==7||selutil==13){if(!confirm("This utility can change network settings or stay resident. Run it?"))return;}
   if(strchr(args,'\r')||strchr(args,'\n')){info("Arguments must be one line.");return;}
   sprintf(cmd,"C:\nCD \\LOCSHELL\\NET\n%s %s\nPAUSE\n",path,args);
