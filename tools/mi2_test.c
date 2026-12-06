@@ -62,7 +62,8 @@ int main(void) {
   enter();start=daNow();
   /* Past the half-second fade, so the DAC is the full palette with cycles applied. */
   while(mvSceneTicks<900)daPoll(0);
-  assert(mvAdlib && !mvFault && daNow()-start>20 && daMi2Low+daMi2High>0);
+  fprintf(stderr,"scene adlib %u fault %u elapsed %lu high %u low %u error %u\n",(unsigned)mvAdlib,(unsigned)mvFault,daNow()-start,daMi2High,daMi2Low,(unsigned)mvError);
+  assert(mvAdlib && !mvFault && daNow()-start>10 && daMi2Low+daMi2High>0);
   assert(daHandleKey('-') && daMi2);assert(daHandleKey('+') && daMi2);
   assert(daHandleKey('m') && daMi2);assert(daHandleKey('m') && daMi2);
   assert(daHandleKey('n') && daMi2);

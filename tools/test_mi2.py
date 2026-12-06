@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test the Monkey Island 2 saver option: the DOS Scenes VGA runtime in the real
-dashboard lifecycle, checked pixel- and DAC-exact against the pack.
+dashboard lifecycle, checked pixel- and DAC-exact (palette cycles and water glints) against the pack.
 
 The pack defaults to the redistributable VGA demo scene (dos-scenes
 tools/make_vga_demo.py). MI2_PACK=/path/to/MI2 tests an owner-extracted room
@@ -25,8 +25,8 @@ cfg=B/'mi2-test.conf';cfg.write_text(f'[sdl]\noutput=surface\n[dosbox]\nmachine=
 subprocess.run([os.environ.get('DOSBOX','dosbox-x'),'-fastlaunch','-silent','-nomenu','-nogui','-conf',str(cfg)],env=dict(os.environ,SDL_VIDEODRIVER='dummy',SDL_AUDIODRIVER='dummy'),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=240,check=True)
 assert (B/'MI2PASS.TXT').exists(),(B/'MI2TEST.LOG').read_text()
 sys.path.insert(0,str(SCENES/'tests'));import vgaref
-pix,pal,cycles=vgaref.load(target/'SCENE.VGA');t=int((B/'MI2FRAME.TXT').read_text())
+t=int((B/'MI2FRAME.TXT').read_text());pix,exp=vgaref.frame(target,t)
 raw=(B/'MI2.RAW').read_bytes();assert len(raw)==64768
 bad=sum(x!=y for x,y in zip(raw[:64000],pix));assert bad==0,('pixels',bad)
-bad=sum(x!=y for x,y in zip(raw[64000:],vgaref.dac(pal,cycles,t)));assert bad==0,('dac',bad,t)
+bad=sum(x!=y for x,y in zip(raw[64000:],exp));assert bad==0,('dac',bad,t)
 print((B/'MI2PASS.TXT').read_text().strip());print(f'PASS all 64000 pixels and 768 DAC bytes at scene tick {t}, 386 without FPU, {pack.name} pack')
