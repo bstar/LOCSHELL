@@ -32,6 +32,14 @@ static void view_nav(void) {
  }
  ds_sysop_status(&sy);
  put(2,20,15,A_NORMAL,"SYSOP");
+ /* What the agent is doing, so a finished or stuck request shows from any view. */
+ if(sy.state==DS_SYSOP_ONLINE){const char*w=0;unsigned ink=0x0e;
+  if(sy.agent==DS_AGENT_WORKING){w=sy.stale>=20?"stuck?":"working";ink=sy.stale>=20?0x0c:0x0e;}
+  else if(sy.agent==DS_AGENT_APPROVAL){w="yes/no?";ink=0x0b;}
+  else if(sy.agent==DS_AGENT_DONE){w="done";ink=0x0a;}
+  else if(sy.agent==DS_AGENT_FAILED){w="error";ink=0x0c;}
+  if(w)put(8,20,9,(A_NORMAL&0xf0)|ink,w);
+ }
  if(sy.unread&&shell_view!=8)sprintf(label,"%cConversation%3u",' ',sy.unread>99?99:sy.unread);
  else sprintf(label,"%cConversation",shell_view==8?16:' ');
  put(1,21,16,nav_focus==15?A_SELECT:A_NORMAL,label);
@@ -83,7 +91,11 @@ static void network_action(DNAction action,unsigned value){char msg[100];DNResul
 static void network_idle_edit(void){DNSnapshot s;char text[6];unsigned pos=0;int k;ds_net_snapshot(&s);sprintf(text,"%u",s.idle);for(;;){main_draw(1);window(8,7,64,10,"Screensaver timeout");put(11,9,58,A_PANEL,"Seconds before starting (0 disables, maximum 3600)");input_draw(11,11,8,1,text,pos,1);dialog_keys("~Enter~ Save  ~Esc~ Cancel");k=event();if(k==27)return;if(k==13){char*end;unsigned long n=strtoul(text,&end,10);if(!*text||*end||n>3600){info("Enter 0 to 3600 seconds.");continue;}network_action(DN_IDLE,(unsigned)n);return;}if(k>=0)input_key(text,sizeof text,&pos,k,0);}}
 /* SYSOP Conversation: chat with the agent on the workstation through the relay. */
 #define SYSOP_ROWS 16
-static char sysop_text[200];static unsigned sysop_pos,sysop_scroll;
+#define SYSOP_WRAP 10
+/* The view follows the newest line until scrolled; then it stays on line
+   sysop_top (numbered as DNSysop.first counts) and row sysop_sub of it. */
+static char sysop_text[200];static unsigned sysop_pos;
+static int sysop_follow=1,sysop_sub;static unsigned long sysop_top;
 static int sysop_wrap(const char*s,int w,int*start,int*len,int max){
  int n=0,at=0,size=(int)strlen(s);
  while(n<max){int width=n?w-2:w,cut;
@@ -97,16 +109,66 @@ static int sysop_wrap(const char*s,int w,int*start,int*len,int max){
  return n;
 }
 static void sysop_label(const DNSysopLine*l,char*out){
- if(l->kind=='I')sprintf(out,"* %.180s",l->text);
- else sprintf(out,"%.16s: %.200s",l->kind=='M'?"You":l->who,l->text);
+ if(l->kind=='I')sprintf(out,"* %.420s",l->text);
+ else sprintf(out,"%.16s: %.420s",l->kind=='M'?"You":l->who,l->text);
 }
 static unsigned sysop_ink(char kind){return kind=='S'?0x0e:kind=='M'?0x0b:kind=='I'?0x07:0x0a;}
+static int sysop_rows(unsigned i,DNSysopLine*l,char*text,int*start,int*len){
+ if(!ds_sysop_line(i,l))return 0;
+ sysop_label(l,text);return sysop_wrap(text,CONTENT_W,start,len,SYSOP_WRAP);
+}
+/* Total wrapped rows, and the first row on screen. */
+static long sysop_layout(const DNSysop*sy,long*total){
+ DNSysopLine l;char text[450];int start[SYSOP_WRAP],len[SYSOP_WRAP],n;unsigned i;long top=-1,rows=0;
+ if(!sysop_follow&&sysop_top<sy->first){sysop_top=sy->first;sysop_sub=0;}
+ for(i=0;(n=sysop_rows(i,&l,text,start,len))!=0;i++){
+  if(!sysop_follow&&sy->first+i==sysop_top)top=rows+(sysop_sub<n?sysop_sub:n-1);
+  rows+=n;
+ }
+ *total=rows;
+ if(sysop_follow||top<0||top>=rows-SYSOP_ROWS){sysop_follow=1;top=rows-SYSOP_ROWS;}
+ return top<0?0:top;
+}
+static void sysop_scroll_to(const DNSysop*sy,long top,long total){
+ DNSysopLine l;char text[450];int start[SYSOP_WRAP],len[SYSOP_WRAP],n;unsigned i;long rows=0;
+ if(top<0)top=0;
+ if(top>=total-SYSOP_ROWS){sysop_follow=1;return;}
+ for(i=0;(n=sysop_rows(i,&l,text,start,len))!=0;i++){
+  if(top<rows+n){sysop_follow=0;sysop_top=sy->first+i;sysop_sub=(int)(top-rows);return;}
+  rows+=n;
+ }
+ sysop_follow=1;
+}
+static void sysop_clock(unsigned long s,char*out){
+ if(s>=3600)sprintf(out,"%lu:%02lu:%02lu",s/3600,s/60%60,s%60);else sprintf(out,"%lu:%02lu",s/60,s%60);
+}
+/* Row 20: what the agent is doing, so a slow request can be told from a stuck one. */
+static void sysop_status_line(unsigned a,const DNSysop*sy){
+ char line[120],run[12],quiet[12],stale[12];unsigned ink=0x07;
+ sysop_clock(sy->elapsed,run);sysop_clock(sy->quiet,quiet);sysop_clock(sy->stale,stale);*line=0;
+ if(sy->state!=DS_SYSOP_ONLINE)return;
+ switch(sy->agent){
+ case DS_AGENT_WORKING:
+  if(sy->stale>=20){ink=0x0c;sprintf(line,"! Working %s, but no word from the relay for %s. F5 reconnects.",run,stale);break;}
+  ink=0x0e;sprintf(line,"%c Working %s",("|/-\\")[(unsigned)(sy->elapsed%4)],run);
+  if(sy->quiet>=60)sprintf(line+strlen(line),", quiet %s",quiet);
+  if(*sy->detail)sprintf(line+strlen(line),"  %s",sy->detail);
+  if(sy->queued)sprintf(line+strlen(line),"  (+%u queued)",sy->queued);
+  break;
+ case DS_AGENT_APPROVAL:ink=0x0b;strcpy(line,"? Waiting for your answer: yes to go ahead, no to drop it.");break;
+ case DS_AGENT_DONE:ink=0x0a;sprintf(line,"Done in %s. Ready for the next request.",run);break;
+ case DS_AGENT_FAILED:ink=0x0c;sprintf(line,"x Stopped after %s: %.40s",run,*sy->detail?sy->detail:"error");break;
+ case DS_AGENT_CANCELLED:sprintf(line,"Cancelled after %s.",run);break;
+ case DS_AGENT_IDLE:strcpy(line,"Ready for a request.");break;
+ }
+ put(LIST_X,20,CONTENT_W,(a&0xf0)|ink,line);
+}
 static void sysop_draw(unsigned a,int inactive){
- DNSysop sy;DNSysopLine l;char text[230],row[64];int start[8],len[8],n,i,j,total=0,first,y;
+ DNSysop sy;DNSysopLine l;char text[450],row[64];int start[SYSOP_WRAP],len[SYSOP_WRAP],n,j;unsigned i;long total,top,y=0;
  static const char*states[]={"Offline","Waiting to retry","Connecting","Online"};
  ds_sysop_status(&sy);if(!inactive)ds_sysop_seen();
  sprintf(row,"%s",states[sy.state<4?sy.state:0]);put(79-(int)strlen(row),2,(int)strlen(row),sy.state==DS_SYSOP_ONLINE?((a&0xf0)|0x0a):a,row);
- for(i=0;ds_sysop_line(i,&l);i++){sysop_label(&l,text);total+=sysop_wrap(text,CONTENT_W,start,len,8);}
+ top=sysop_layout(&sy,&total);
  if(!total){
   static const char*about[]={"SYSOP is the agent on your workstation. Ask it in plain words",
    "to install a game, check a disk, fix a setup or explain an error.",
@@ -115,36 +177,50 @@ static void sysop_draw(unsigned a,int inactive){
    "  python3 management/sysop.py init",
    "  python3 management/sysop.py serve",
    "Then save the output of  sysop.py cfg  as C:\\LOCSHELL\\SYSOP.CFG."};
-  for(i=0;i<8;i++)put(LIST_X,5+i,CONTENT_W,a,about[i]);
+  for(j=0;j<8;j++)put(LIST_X,5+j,CONTENT_W,a,about[j]);
  }
- if((int)sysop_scroll>total-SYSOP_ROWS)sysop_scroll=total>SYSOP_ROWS?total-SYSOP_ROWS:0;
- first=total-SYSOP_ROWS-(int)sysop_scroll;if(first<0)first=0;y=0;
- for(i=0;ds_sysop_line(i,&l);i++){
-  sysop_label(&l,text);n=sysop_wrap(text,CONTENT_W,start,len,8);
+ for(i=0;(n=sysop_rows(i,&l,text,start,len))!=0&&y<top+SYSOP_ROWS;i++){
+  if(y+n<=top){y+=n;continue;}
   for(j=0;j<n;j++,y++){
-   int r=y-first,x=LIST_X+(j?2:0);
+   int r=(int)(y-top),x=LIST_X+(j?2:0);
    if(r<0||r>=SYSOP_ROWS)continue;
    memcpy(row,text+start[j],len[j]);row[len[j]]=0;
    put(LIST_X,4+r,CONTENT_W,a,"");put(x,4+r,CONTENT_W-(j?2:0),a,row);
    if(!j&&!inactive){int w=(int)(strchr(text,':')&&l.kind!='I'?strchr(text,':')-text+1:1);put(LIST_X,4+r,w,(a&0xf0)|sysop_ink(l.kind),row);}
   }
  }
- if(sysop_scroll){sprintf(row,"%u more below",sysop_scroll);put(79-(int)strlen(row),3,(int)strlen(row),a,row);}
+ /* Scrollbar in column 79 and, when scrolled back, how far from the latest. */
+ if(total>SYSOP_ROWS){
+  int thumb=(int)(SYSOP_ROWS*(long)SYSOP_ROWS/total),at;
+  if(thumb<1)thumb=1;
+  at=(int)(top*(SYSOP_ROWS-thumb)/(total-SYSOP_ROWS));
+  for(j=0;j<SYSOP_ROWS;j++)cell(79,4+j,a,j>=at&&j<at+thumb?219:176);
+ }
+ if(!sysop_follow){sprintf(row," %ld more below - End: latest ",total-top-SYSOP_ROWS);put(79-(int)strlen(row),3,(int)strlen(row),a,row);}
+ sysop_status_line(a,&sy);
  put(LIST_X,21,2,a,">");
  input_draw(LIST_X+2,21,CONTENT_W-2,1,sysop_text,sysop_pos,!inactive&&nav_focus<0);
  if(!*notice)put(LIST_X,22,CONTENT_W,a,sy.state==DS_SYSOP_ONLINE?"Ask in plain words; changes wait for your yes. Type !help.":sy.reason);
- view_footer("~Tab~ Nav  ~Enter~ Send  ~PgUp~/~PgDn~ Scroll  ~F5~ Reconnect");
+ view_footer("~Tab~ Nav  ~Enter~ Send  ~PgUp~/~PgDn~/~End~ Scroll  ~F5~ Connect");
 }
+#define K_CTRL_END 373
+#define K_CTRL_HOME 375
 static int sysop_input(int k){
- char msg[100];
+ char msg[100];DNSysop sy;long total,top;
  if(k==13){if(!*sysop_text)return 1;
   if(ds_sysop_send(sysop_text,msg,sizeof msg)==DN_ERROR){strncpy(notice,msg,sizeof notice-1);return 1;}
-  *sysop_text=0;sysop_pos=0;sysop_scroll=0;return 1;}
+  *sysop_text=0;sysop_pos=0;sysop_follow=1;return 1;}
  if(k==319){ds_sysop_reconnect();strcpy(notice,"Reconnecting to SYSOP...");return 1;}
- if(k==K_PGUP){sysop_scroll+=SYSOP_ROWS/2;return 1;}
- if(k==K_PGDN){sysop_scroll=sysop_scroll>SYSOP_ROWS/2?sysop_scroll-SYSOP_ROWS/2:0;return 1;}
- if(k==K_UP){sysop_scroll++;return 1;}
- if(k==K_DOWN){if(sysop_scroll)sysop_scroll--;return 1;}
+ /* Home and End edit the message while there is one; Ctrl+Home/End always scroll. */
+ if(!*sysop_text&&k==K_HOME)k=K_CTRL_HOME;
+ if(!*sysop_text&&k==K_END)k=K_CTRL_END;
+ if(k==K_PGUP||k==K_PGDN||k==K_UP||k==K_DOWN||k==K_CTRL_HOME||k==K_CTRL_END){
+  ds_sysop_status(&sy);top=sysop_layout(&sy,&total);
+  if(k==K_PGUP)top-=SYSOP_ROWS-2;else if(k==K_PGDN)top+=SYSOP_ROWS-2;
+  else if(k==K_UP)top--;else if(k==K_DOWN)top++;
+  else top=k==K_CTRL_HOME?0:total;
+  sysop_scroll_to(&sy,top,total);return 1;
+ }
  if(k==-1)return 1;
  if(k>=32&&k<127||k==8||k==1||k==K_DELETE||k==K_LEFT||k==K_RIGHT||k==K_HOME||k==K_END)input_key(sysop_text,sizeof sysop_text,&sysop_pos,k,0);
  return 1;

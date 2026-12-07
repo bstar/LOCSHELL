@@ -16,9 +16,12 @@ typedef enum {DN_WORK_IDLE,DN_WORK_WAITING,DN_WORK_ACTIVE,DN_WORK_DONE,DN_WORK_F
 typedef struct {DNWorkState state;unsigned transfer;unsigned long bytes,total;char name[80],id[12],detail[32];} DNWork;
 /* SYSOP conversation (IRC relay to the agent on the workstation). */
 typedef enum {DS_SYSOP_OFF,DS_SYSOP_WAITING,DS_SYSOP_CONNECTING,DS_SYSOP_ONLINE} DNSysopState;
-typedef struct {unsigned state,unread,lines;char server[24],nick[17],sysop[17],channel[24],reason[64];} DNSysop;
+/* What the agent is doing, from the relay's heartbeat (UNKNOWN when offline or an old relay). */
+typedef enum {DS_AGENT_UNKNOWN,DS_AGENT_IDLE,DS_AGENT_WORKING,DS_AGENT_APPROVAL,DS_AGENT_DONE,DS_AGENT_FAILED,DS_AGENT_CANCELLED} DNAgentState;
+/* first numbers line 0; elapsed/quiet/stale are seconds (run time, since the last agent step, since the last heartbeat). */
+typedef struct {unsigned state,unread,lines,agent,queued,stale;unsigned long first,elapsed,quiet;char server[24],nick[17],sysop[17],channel[24],reason[64],detail[72];} DNSysop;
 /* kind: S = SYSOP, M = this PC, O = someone else, I = connection notice */
-typedef struct {char kind,who[17],text[200];} DNSysopLine;
+typedef struct {char kind,who[17],text[421];} DNSysopLine;
 #ifdef __cplusplus
 extern "C" {
 #endif

@@ -157,7 +157,7 @@ static int hint_live;
 static int hint_x;
 static int hint_key(const char *s, int n) {
     static const struct { const char *name; int key; } named[] = {
-        {"Tab", 9}, {"Space", 32}, {"Enter", 13}, {"Esc", 27}, {"Backspace", 8}, {"PgUp", 329}, {"PgDn", 337},
+        {"Tab", 9}, {"Space", 32}, {"Enter", 13}, {"Esc", 27}, {"Backspace", 8}, {"PgUp", 329}, {"PgDn", 337}, {"End", 373},
         {"F1", 315}, {"F2", 316}, {"F3", 317}, {"F4", 318}, {"F5", 319}, {"F6", 320},
         {"F7", 321}, {"F8", 322}, {"F9", 323}, {"F10", 324}};
     int i;

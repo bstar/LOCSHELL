@@ -198,12 +198,38 @@ Nothing changes until you reply yes; no drops the plan.
 Commands: !help lists them, !status says whether SYSOP is working, !cancel
 stops the current request and !new starts a fresh conversation.
 
-The view keeps the last 40 lines. Up/Down and Page Up/Down scroll, F5
-reconnects and Tab moves to the left column. The status at the top right is
+The line above the input says what SYSOP is doing:
+  | Working 1:15  Bash: Check D: free space   busy; the clock and spinner move
+                                              every second, with its last step
+  Working 4:10, quiet 2:05                    busy, but no new step for a while
+                                              (long copies do this)
+  ! ... no word from the relay for 0:25       the relay has gone silent: it may
+                                              be stuck. F5 reconnects.
+  ? Waiting for your answer                   a plan needs yes or no
+  Done in 1:23.                               finished
+  x Stopped after 1:23: ...                   failed, with the reason
+  Cancelled after 0:40.                       stopped by !cancel
+The same state (working, yes/no?, done, error, stuck?) shows beside SYSOP in
+the left column, so you can see from any view when a request finishes.
+
+The view keeps about 12 KB of conversation (around 200 lines). Page Up/Down
+and Up/Down scroll; while scrolled back the view stays where it is as new
+lines arrive, the top border says how many rows are below, and End (or
+Ctrl+End) returns to the latest. Home goes to the oldest line; when you are
+typing, Home and End edit the message instead (Ctrl+Home/End still scroll).
+A scrollbar on the right shows the position. Sending a message jumps to the
+latest. After a restart or a game the view fetches the recent conversation
+from the relay, so the scrollback is not lost.
+
+F5 reconnects and Tab moves to the left column. The status at the top right is
 Online, Connecting, Waiting to retry or Offline; the line under the input
 explains a problem. While you are in another view, new replies show a yellow
 count beside Conversation. Replies sent while LOC SHELL was away (for example
 during a game) are shown when it reconnects.
+
+The modern PC keeps a log of every conversation, including each step the agent
+took and how each request ended, in
+~/.local/share/locshell/sysop/conversation-YYYY-MM-DD.log.
 
 The link needs C:\LOCSHELL\SYSOP.CFG and the relay running on the modern PC.
 Without the file the view shows the setup steps. A file copied in by FTP is

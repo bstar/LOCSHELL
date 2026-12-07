@@ -22,11 +22,13 @@ int ds_net_file_event(unsigned i,DNFileEvent*e){if(i||!show_change)return 0;*e=m
 DNResult ds_net_command(DNAction a,unsigned v,char*b,unsigned n){(void)a;(void)v;(void)n;b[0]=0;return DN_OK;}
 void ds_net_restart_ready(void){}
 int ds_net_drain(int cancel){(void)cancel;return 1;}
-static DNSysop mock_sysop;static unsigned mock_sysop_lines,mock_seen;static char mock_sent[200];
+static DNSysop mock_sysop;static unsigned mock_sysop_lines,mock_seen,mock_many;static char mock_sent[200];
 static const DNSysopLine mock_lines[]={{'I',"","Connected. Ask SYSOP anything; changes wait for your yes."},{'M',"GREENTREE","how full is D:?"},
  {'S',"SYSOP","D: has 36 MB free of 120 MB. The largest folders are GAMES\\RPG (31 MB) and GAMES\\ADVENTURE (22 MB), so there is room for two more floppy-era games."}};
 void ds_sysop_status(DNSysop*s){*s=mock_sysop;}
-int ds_sysop_line(unsigned i,DNSysopLine*l){if(i>=mock_sysop_lines)return 0;*l=mock_lines[i];return 1;}
+int ds_sysop_line(unsigned i,DNSysopLine*l){
+ if(mock_many){if(i>=mock_many)return 0;l->kind='S';strcpy(l->who,"SYSOP");sprintf(l->text,"Line %lu",mock_sysop.first+i);return 1;}
+ if(i>=mock_sysop_lines)return 0;*l=mock_lines[i];return 1;}
 DNResult ds_sysop_send(const char*t,char*b,unsigned n){(void)n;*b=0;if(mock_sysop.state!=DS_SYSOP_ONLINE){strcpy(b,"Not connected to SYSOP yet. F5 retries now.");return DN_ERROR;}strcpy(mock_sent,t);return DN_OK;}
 void ds_sysop_reconnect(void){}
 void ds_sysop_seen(void){mock_seen=1;mock_sysop.unread=0;}
@@ -87,6 +89,30 @@ int main(void){LPRecent recent[LP_RECENT_MAX];unsigned n,i;unsigned long id,word
  require(!view_input(K_LEFT),"Left edits the message in SYSOP instead of opening the nav");
  sysop_input(K_HOME);sysop_input('S');sysop_input(K_END);sysop_input('!');require(!strcmp(sysop_text,"Shi!"),"message line edits");
  sysop_input(13);require(!strcmp(mock_sent,"Shi!")&&!*sysop_text,"Enter sends the message and clears the line");
+ /* Agent status line (row 20) and the short state in the nav. */
+ require(!at(LIST_X,20,"Ready")&&at(LIST_X,20,"     "),"no status line without word from the relay");
+ mock_sysop.agent=DS_AGENT_WORKING;mock_sysop.elapsed=75;mock_sysop.quiet=5;mock_sysop.queued=1;strcpy(mock_sysop.detail,"Bash: Check D: free space");main_draw(0);
+ require(at(LIST_X+1,20," Working 1:15  Bash: Check D: free space  (+1 queued)")&&at(8,20,"working"),"working shows time, step and queue");
+ mock_sysop.elapsed=76;main_draw(0);{char a=(char)screen[20*80+LIST_X];mock_sysop.elapsed=77;main_draw(0);require(a!=(char)screen[20*80+LIST_X],"the spinner turns each second");}
+ mock_sysop.quiet=90;main_draw(0);require(at(LIST_X+1,20," Working 1:17, quiet 1:30  Bash"),"a quiet agent says how long since its last step");
+ mock_sysop.stale=25;main_draw(0);require(at(LIST_X,20,"! Working 1:17, but no word from the relay for 0:25")&&at(8,20,"stuck?"),"a silent relay is called out");
+ mock_sysop.stale=0;mock_sysop.agent=DS_AGENT_APPROVAL;main_draw(0);require(at(LIST_X,20,"? Waiting for your answer")&&at(8,20,"yes/no?"),"a plan waits for yes or no");
+ mock_sysop.agent=DS_AGENT_DONE;mock_sysop.elapsed=83;main_draw(0);require(at(LIST_X,20,"Done in 1:23.")&&at(8,20,"done"),"finished requests say so");
+ mock_sysop.agent=DS_AGENT_FAILED;strcpy(mock_sysop.detail,"The agent exited with code 1");main_draw(0);require(at(LIST_X,20,"x Stopped after 1:23: The agent exited")&&at(8,20,"error"),"failures say why");
+ mock_sysop.agent=DS_AGENT_DONE;mock_sysop.state=DS_SYSOP_WAITING;main_draw(0);require(!at(8,20,"done")&&!at(LIST_X,20,"Done"),"no agent state while disconnected");mock_sysop.state=DS_SYSOP_ONLINE;
+ /* Scrollback stays on the same lines while new ones arrive or old ones drop off. */
+ mock_sysop.first=100;mock_many=40;main_draw(0);
+ require(at(LIST_X,19,"SYSOP: Line 139 ")&&at(LIST_X,4,"SYSOP: Line 124 "),"the view follows the newest line");
+ require(screen[4*80+79]%256==176&&screen[19*80+79]%256==219,"a scrollbar marks the position");
+ sysop_input(K_PGUP);main_draw(0);require(at(LIST_X,19,"SYSOP: Line 125 ")&&at(50,3," 14 more below - End: latest "),"PgUp scrolls back and says how far");
+ mock_many=45;main_draw(0);require(at(LIST_X,19,"SYSOP: Line 125 ")&&at(50,3," 19 more below - End: latest "),"new lines do not move a scrolled view");
+ mock_sysop.first=105;mock_many=40;main_draw(0);require(at(LIST_X,19,"SYSOP: Line 125 "),"dropping the oldest lines does not move it either");
+ sysop_input(K_DOWN);main_draw(0);require(at(LIST_X,19,"SYSOP: Line 126 "),"Down scrolls one row");
+ sysop_input(K_HOME);main_draw(0);require(at(LIST_X,4,"SYSOP: Line 105 ")&&screen[4*80+79]%256==219,"Home goes to the oldest line");
+ sysop_input(K_END);main_draw(0);require(at(LIST_X,19,"SYSOP: Line 144 ")&&!at(50,3," "),"End returns to the latest");
+ sysop_input(K_PGUP);sysop_input('x');sysop_input(13);main_draw(0);require(at(LIST_X,19,"SYSOP: Line 144 "),"sending jumps to the latest");
+ require(at(25,1,"Tab Nav  Enter Send  PgUp/PgDn/End Scroll  F5 Connect"),"scroll keys are in the hint bar");
+ mock_many=0;mock_sysop.first=0;mock_sysop.agent=DS_AGENT_UNKNOWN;mock_sysop.queued=0;
  shell_view=8;require(network_input(27)&&shell_view==7,"Esc in SYSOP returns to the Dashboard");
  mock_sysop_lines=0;mock_sysop.unread=0;my=1;
  mx=10;require(hint_click(-1)==-1,"menu titles keep their own clicks");
