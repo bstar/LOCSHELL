@@ -363,5 +363,8 @@ python3 management/sysop.py serve    # IRC relay on port 6667 + agent bridge
 The relay accepts any IRC client with the password, so you can also follow the
 channel from this PC. Only nicks in `allow` are obeyed by the bridge. Each
 request runs look-only first and changes need an explicit `yes`; see
-`docs/AGENT-GUIDE.md` (SYSOP relay). `tools/test_sysop.py` covers the relay
-and bridge with a fake agent.
+`docs/AGENT-GUIDE.md` (SYSOP relay). Each conversation, with every agent step
+and how each request ended, is logged to
+`~/.local/share/locshell/sysop/conversation-YYYY-MM-DD.log`; the relay also
+sends LOC SHELL a status heartbeat while the agent works.
+`tools/test_sysop.py` covers the relay and bridge with a fake agent.

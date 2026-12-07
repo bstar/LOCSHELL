@@ -359,7 +359,31 @@ Replies are converted to ASCII lines of at most 400 bytes. The relay keeps 300
 lines and replays what a nick missed (up to 40) when it rejoins, so answers
 that arrive while a game runs are not lost. Settings live in `sysop.json`:
 `listen`, `port`, `channel`, `bot`, `allow`, `password`, `workdir`, `agent`,
-`model`, `timeout`.
+`model`, `timeout`, `state_dir` (default `~/.local/share/locshell/sysop`),
+`pulse` (heartbeat seconds, default 5).
+
+Everything the relay knows is under `state_dir` (directory 0700, files 0600):
+
+- `conversation-YYYY-MM-DD.log`: the readable record. Every chat line, plus
+  `* Request started (...)`, `* step: Tool: description [command]` for each
+  agent tool call, agent stderr on failure, and `* Request finished|finished
+  with a plan|failed|cancelled after m:ss: reason`. Read this first when
+  someone asks what SYSOP did or why a request ended.
+- `history.jsonl` and `seen.json`: the last 300 lines and what each nick has
+  received, so a relay restart neither loses scrollback nor replays old lines.
+
+Status for LOC SHELL travels outside the conversation: the bot sends allowed
+nicks a CTCP NOTICE `\001SYSOPSTATE <phase> <elapsed> <quiet> <queued>
+<detail>\001`, where phase is idle, working, approval, done, failed or
+cancelled; elapsed is run seconds and quiet is seconds since the agent's last
+step. It goes out on every change, on JOIN and every `pulse` seconds while
+working. LOC SHELL calls the relay stuck after 20 s without one. These lines
+are not stored or logged. A client whose scrollback is empty sends
+`HISTORY n` before JOIN; the relay sends the last n lines and marks them seen.
+
+LOC SHELL keeps the scrollback in a 12 KB far buffer (`SYSOP.H`). The C library
+code segment `_TEXT` is almost full (about 50 bytes free in the test build), so
+avoid pulling in new C library functions there (`_fstrncmp` was one too many).
 
 When you are the SYSOP agent, follow the rest of this guide unchanged: inspect
 before changing, BCMP-check copies to other drives and recover jobs rather than
