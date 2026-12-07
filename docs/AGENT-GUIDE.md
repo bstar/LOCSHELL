@@ -300,6 +300,39 @@ network credentials/settings, game saves and private machine recipes. Do not
 deploy emulator test-hook builds. Do not install experimental serial observers
 or change NIC/IRQ/ROM settings as an incidental part of a game install.
 
+### Releasing a new LOCSHELL.EXE to a running PC
+
+The running shell refuses FTP writes, deletes and renames of its own
+`C:\LOCSHELL\LOCSHELL.*` files (`450 Local shell state is in use`), so a plain
+`deploy` of `LOCSHELL.EXE` fails. Stage it and copy it in from a job, while
+the shell is out of memory:
+
+1. Build from `main` with the submodule checked out
+   (`git submodule update --init`):
+   `nix develop path:./nix --command python tools/build.py --locshell`.
+   Never ship a `DOS_SHELL_TEST` build (`grep -a -c TEST.KEY build/LOCSHELL.EXE`
+   must print 0). `SITE AGENT` on the live PC should keep the same features,
+   for example `mi2=1`.
+2. `dosctl --json status` must be idle, with no FTP clients connected.
+   Download the live `C:\LOCSHELL\LOCSHELL.EXE` and keep its SHA-256 for
+   rollback.
+3. Deploy the new EXE to `/LOCSHELL/BACKUP/NEWSHELL.EXE` with a manifest:
+   `{"name":"...","files":[{"source":"build/LOCSHELL.EXE",
+   "destination":"/LOCSHELL/BACKUP/NEWSHELL.EXE","sha256":"..."}]}`, then
+   run `dosctl --json deploy manifest.json`. It verifies the hash and keeps a
+   backup of any previous NEWSHELL.EXE.
+4. Run a job (CRLF batch) that keeps the old shell and copies in the new one:
+   `COPY /B C:\LOCSHELL\LOCSHELL.EXE C:\LOCSHELL\BACKUP\PREVSHEL.EXE`,
+   then `COPY /B C:\LOCSHELL\BACKUP\NEWSHELL.EXE C:\LOCSHELL\LOCSHELL.EXE`,
+   with `dosctl --json run swap.bat --label "<release name>"`.
+   The shell restarts on the new image when the job returns.
+5. Reconnect, download `LOCSHELL.EXE` again and compare its SHA-256 with the
+   build. Check `SITE AGENT`, and ask the user to look at the screen.
+
+To roll back, run the same job copying `BACKUP\PREVSHEL.EXE` over
+`LOCSHELL.EXE`. Ship `LOCSHELL.TXT` (the DOS user guide) the same way when
+it changes.
+
 ### Timeouts: recover the same work
 
 ```sh
