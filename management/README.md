@@ -348,3 +348,20 @@ boot/driver configuration and saved preferences must survive an upgrade.
 published backups. Publish it as `C:\LOCSHELL\VAULT.STA`. The report includes
 backup/report times; it does not claim local saves are synced. Native automatic
 two-way sync remains unfinished. See [vault status](saves/README.md).
+
+## SYSOP conversation relay
+
+`sysop.py` lets LOC SHELL's SYSOP Conversation view (F3) talk to an agent on
+this PC. Standard library only.
+
+```sh
+python3 management/sysop.py init     # ~/.local/share/locshell/sysop.json, mode 0600
+python3 management/sysop.py cfg      # print C:\LOCSHELL\SYSOP.CFG for the DOS PC
+python3 management/sysop.py serve    # IRC relay on port 6667 + agent bridge
+```
+
+The relay accepts any IRC client with the password, so you can also follow the
+channel from this PC. Only nicks in `allow` are obeyed by the bridge. Each
+request runs look-only first and changes need an explicit `yes`; see
+`docs/AGENT-GUIDE.md` (SYSOP relay). `tools/test_sysop.py` covers the relay
+and bridge with a fake agent.

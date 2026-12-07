@@ -82,6 +82,20 @@ An unchanged dashboard writes no VGA cells; bounded polling updates live data
 without taking over a dialog or unfinished edit. Safe automatic reload and
 managed job handoffs use the existing supervisor path.
 
+## SYSOP Conversation
+
+**View > SYSOP Conversation (F3)** lets you ask an agent for help from the DOS
+PC itself: "how full is D:?", "install Lemmings". The agent (SYSOP) runs on the
+modern PC behind `management/sysop.py`, a small IRC relay. LOC SHELL carries
+only the chat; the work still goes through FTP and DOS jobs. SYSOP looks first
+and asks before changing anything: reply `yes` to approve its `PLAN:`.
+
+The client is built into the FTP side of `LOCSHELL.EXE` and never blocks the
+menu. It reads `C:\LOCSHELL\SYSOP.CFG` (written by `sysop.py cfg`), retries
+with backoff, keeps the last 40 lines, shows an unread count in the sidebar and
+uses one extra TCP socket. Setup steps are in the
+[agent guide](../docs/AGENT-GUIDE.md#ask-from-the-retro-pc-sysop-conversation).
+
 ## Backup report
 
 ```sh

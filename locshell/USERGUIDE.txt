@@ -28,6 +28,10 @@ Green check / Runs is a memory guide, not a guarantee about every game feature.
 F4 explains memory, F7 then L records one playing run, F9 shows launch problems.
 Home's backup card reports dated backups. Automatic save sync is not active.
 
+F3 opens the SYSOP Conversation: type a request in plain words, for example
+"how full is D:?" or "install Lemmings". SYSOP is an agent on the modern PC.
+It looks first and asks before changing anything; reply yes to go ahead.
+
 Simple guide (modern computer):
 https://github.com/bstar/LOCSHELL/blob/main/docs/USER-GUIDE.md
 Game installation, with exact connection and menu steps:
@@ -99,7 +103,8 @@ Use the left column for Games, FTP server, Clients, Transfers, Activity,
 Screensavers and Tools. Game browsing groups appear below the sections.
 Tab focuses the left column; Up/Down chooses; Enter or Right opens a selection.
 Tab or Esc returns focus to the content. Click a section or group to open it.
-F6 opens FTP; F8 moves to the next view; Esc returns to Games.
+F3 opens SYSOP Conversation; F6 opens FTP; F8 moves to the next view;
+Esc returns to Games.
 
 FTP: S Start, X Stop, R Restart, A toggle saved autostart, B toggle beeper.
 Clients/Transfers: Up/Down select, Enter details, D disconnect an idle client.
@@ -176,6 +181,36 @@ setup, reusing that observation without another monitored run. Do this only
 when that setup was actually played successfully. Complex launches stay partial.
 F7 Reset
 invalidates a confirmation after changing an untracked configuration.
+
+SYSOP conversation
+------------------
+View -> SYSOP Conversation (F3) is a chat with SYSOP, an agent that runs on
+the modern PC. It is listed under SYSOP at the bottom of the left column.
+LOC SHELL only carries the words: SYSOP does the work through the same FTP
+service and DOS jobs as any agent, so FTP pauses while one of its jobs runs.
+
+Type a line and press Enter. SYSOP answers in a few short lines and shows
+what it is doing (for example "... Bash: Check D: free space"). It first looks
+without changing anything. If the request needs a change, it describes the
+plan and ends with "PLAN: ..." and "Reply yes to go ahead or no to drop it".
+Nothing changes until you reply yes; no drops the plan.
+
+Commands: !help lists them, !status says whether SYSOP is working, !cancel
+stops the current request and !new starts a fresh conversation.
+
+The view keeps the last 40 lines. Up/Down and Page Up/Down scroll, F5
+reconnects and Tab moves to the left column. The status at the top right is
+Online, Connecting, Waiting to retry or Offline; the line under the input
+explains a problem. While you are in another view, new replies show a yellow
+count beside Conversation. Replies sent while LOC SHELL was away (for example
+during a game) are shown when it reconnects.
+
+The link needs C:\LOCSHELL\SYSOP.CFG and the relay running on the modern PC.
+Without the file the view shows the setup steps. A file copied in by FTP is
+picked up within 10 seconds; no restart is needed. The file holds SERVER (the
+modern PC's IP address), PORT, NICK, PASSWORD, CHANNEL and SYSOP (the agent's
+name). The password protects the relay on your local network only: IRC sends
+it unencrypted, so do not expose the relay port to the internet.
 
 Launch, return and updates
 --------------------------

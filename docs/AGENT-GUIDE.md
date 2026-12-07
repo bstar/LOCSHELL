@@ -104,6 +104,35 @@ Do not reboot solely because the agent stopped waiting. A job can continue
 after that timeout. A genuinely hung interactive program can need local
 recovery; the agent must explain the evidence first.
 
+## Ask from the retro PC: SYSOP Conversation
+
+You can also ask without leaving the old PC. Press **F3** in LOC SHELL (or
+choose **View > SYSOP Conversation**) and type, for example:
+
+> how full is D:?
+>
+> install Lemmings from my eXoDOS collection
+
+SYSOP is an agent running on the modern computer. LOC SHELL only carries the
+chat; SYSOP works through the same FTP service and DOS jobs described in this
+guide. It always looks first. When a request needs a change, it replies with a
+short plan ending in `PLAN: ...` and waits. Reply **yes** to go ahead or
+**no** to drop it. `!status`, `!cancel`, `!new` and `!help` also work.
+
+Set it up once on the modern computer (Linux, with Claude Code installed and
+`dosctl` already able to reach the retro PC):
+
+```sh
+python3 management/sysop.py init          # creates ~/.local/share/locshell/sysop.json
+python3 management/sysop.py cfg > /tmp/SYSOP.CFG
+python3 management/dosctl.py put /tmp/SYSOP.CFG /LOCSHELL/SYSOP.CFG
+python3 management/sysop.py serve         # leave running
+```
+
+LOC SHELL picks up the new `SYSOP.CFG` within 10 seconds and shows **Online**.
+Keep the relay on your local network: its password travels unencrypted, as
+with FTP. Only the nick named in `sysop.json` (`allow`) is obeyed.
+
 ## Backups and game saves
 
 Ask explicitly before reinstalling or changing an existing game:
@@ -284,6 +313,24 @@ cancel the submitted job. One outstanding job is serialized through `LOCK`.
 Never delete `LOCK`/`READY` or replay a request just to get past a timeout.
 Use result retrieval/recovery and inspect the journal if ownership is uncertain.
 There is no general remote keyboard or guaranteed remote kill.
+
+### SYSOP relay
+
+`management/sysop.py serve` is a one-channel IRC relay plus a bridge that
+starts the agent (`claude -p`, stream-json) for each request in the workdir.
+The first pass is look-only: Read/Glob/Grep and read-only `dosctl`
+subcommands; Edit/Write are refused. A reply with a `PLAN:` line is held until
+the allowed nick answers yes, then the same session is resumed with write and
+Bash tools. Requests run one at a time; `!cancel` kills the running agent.
+Replies are converted to ASCII lines of at most 400 bytes. The relay keeps 300
+lines and replays what a nick missed (up to 40) when it rejoins, so answers
+that arrive while a game runs are not lost. Settings live in `sysop.json`:
+`listen`, `port`, `channel`, `bot`, `allow`, `password`, `workdir`, `agent`,
+`model`, `timeout`.
+
+When you are the SYSOP agent, follow the rest of this guide unchanged: inspect
+before changing, BCMP-check copies to other drives and recover jobs rather than
+resubmitting them. Keep each answer short: it is read on an 80x25 screen.
 
 ## Automatic Island installation and agent skill
 
