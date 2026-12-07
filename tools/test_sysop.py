@@ -62,7 +62,12 @@ class SysopTests(unittest.IsolatedAsyncioTestCase):
         fake.write_text(FAKE)
         self.log = Path(str(fake) + '.log')
         self.cfg = sysop.default_config()
-        self.cfg.update(password='secret', agent=[sys.executable, str(fake)], workdir=self.tmp.name, timeout=20)
+        self.state = Path(self.tmp.name) / 'state'
+        self.cfg.update(password='secret', agent=[sys.executable, str(fake)], workdir=self.tmp.name, timeout=20,
+                        state_dir=str(self.state), pulse=0.3)
+        await self.start()
+
+    async def start(self):
         self.relay = sysop.Relay(self.cfg)
         self.bridge = sysop.Bridge(self.cfg, self.relay)
         self.relay.on_message = self.bridge.heard
@@ -70,12 +75,25 @@ class SysopTests(unittest.IsolatedAsyncioTestCase):
         self.port = self.server.sockets[0].getsockname()[1]
         self.task = asyncio.create_task(self.bridge.run())
 
-    async def asyncTearDown(self):
+    async def stop(self):
+        proc = self.bridge.proc
         self.bridge.cancel(quiet=True)
+        if proc:
+            await proc.wait()
         self.task.cancel()
+        try:
+            await self.task
+        except asyncio.CancelledError:
+            pass
         self.server.close()
         await self.server.wait_closed()
+
+    async def asyncTearDown(self):
+        await self.stop()
         self.tmp.cleanup()
+
+    def conversation(self):
+        return ''.join(f.read_text() for f in self.state.glob('conversation-*.log'))
 
     async def joined(self, nick='GREENTREE', password='secret'):
         c = await Irc.open(self.port, nick, password)
@@ -164,6 +182,75 @@ class SysopTests(unittest.IsolatedAsyncioTestCase):
         await c.until('PONG')
         await asyncio.sleep(0.5)
         self.assertFalse(self.log.exists())
+        c.close()
+
+
+    async def test_status_heartbeat_shows_working_then_done(self):
+        c = await self.joined()
+        c.send('PRIVMSG #greentree :slow question')
+        seen = await c.until('SYSOPSTATE working', 5)
+        self.assertTrue(any(':SYSOP!' in l and 'NOTICE GREENTREE :\001SYSOPSTATE working' in l for l in seen))
+        seen = await c.until('Bash: Check D: free space\001', 5)
+        await c.until('SYSOPSTATE working', 2)          # heartbeat while the agent is quiet
+        c.send('PRIVMSG #greentree :!cancel')
+        seen = await c.until('SYSOPSTATE cancelled')
+        c.send('PRIVMSG #greentree :how full is D:?')
+        seen = await c.until('SYSOPSTATE done')
+        self.assertTrue(any('D: has 36 MB free.' in l for l in seen))
+        self.assertNotIn('SYSOPSTATE', ' '.join(h[3] for h in self.relay.history))
+        c.close()
+        c = await self.joined()                          # a rejoin gets the current state at once
+        seen = await c.until('SYSOPSTATE')
+        self.assertIn('SYSOPSTATE done', seen[-1])
+        c.close()
+
+    async def test_plan_waits_in_approval_state(self):
+        c = await self.joined()
+        c.send('PRIVMSG #greentree :install lemmings')
+        seen = await c.until('SYSOPSTATE approval')
+        self.assertIn('copy Lemmings to D:\\GAMES', seen[-1])
+        c.send('PRIVMSG #greentree :no')
+        await c.until('SYSOPSTATE idle')
+        c.close()
+
+    async def test_agent_that_cannot_start_is_reported_failed(self):
+        self.cfg['agent'] = [str(Path(self.tmp.name) / 'missing-agent')]
+        c = await self.joined()
+        c.send('PRIVMSG #greentree :how full is D:?')
+        seen = await c.until('SYSOPSTATE failed')
+        self.assertIn('Could not start', seen[-1])
+        c.close()
+
+    async def test_conversation_is_logged(self):
+        c = await self.joined()
+        c.send('PRIVMSG #greentree :how full is D:?')
+        await c.until('SYSOPSTATE done')
+        c.close()
+        log = self.conversation()
+        for text in ('GREENTREE: how full is D:?', 'Request started (look only): how full is D:?',
+                     'step: Bash: Check D: free space', 'SYSOP: D: has 36 MB free.', 'Request finished after 0:0'):
+            self.assertIn(text, log)
+        mode = lambda p: p.stat().st_mode & 0o777
+        self.assertEqual(mode(self.state), 0o700)
+        self.assertTrue(all(mode(f) == 0o600 for f in self.state.iterdir()))
+
+    async def test_history_survives_a_restart(self):
+        c = await self.joined()
+        c.send('PRIVMSG #greentree :how full is D:?')
+        await c.until('D: has 36 MB free.')
+        c.close()
+        await self.stop()
+        await self.start()
+        self.assertTrue(any('36 MB' in h[3] for h in self.relay.history))
+        c = await self.joined()                          # nothing new: no replay
+        c.send('PING :x')
+        seen = await c.until('PONG')
+        self.assertFalse(any('36 MB' in l for l in seen))
+        c.send('HISTORY 3')                              # LOC SHELL with an empty scrollback asks
+        c.send('PING :y')
+        seen = await c.until('PONG')
+        self.assertEqual(sum('PRIVMSG #greentree' in l for l in seen), 3)
+        self.assertIn('D: has 36 MB free.', [l for l in seen if 'PRIVMSG' in l][-1])
         c.close()
 
 
