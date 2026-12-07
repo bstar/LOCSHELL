@@ -38,6 +38,7 @@ jobs:
           python3 tools/test_import_installation.py
           python3 tools/test_scenes.py
           python3 tools/test_saves.py
+          python3 tools/test_sysop.py
       - run: nix develop path:./nix#ci --command python tools/test_dos.py
       - run: nix develop path:./nix#ci --command python tools/build_suite.py
       - run: python3 tools/package.py --build build --output build/package
