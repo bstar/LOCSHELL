@@ -43,7 +43,12 @@ static int preflight(void){FILE*f=fopen("C:\\LOCSHELL\\RUN.BAT","r");char line[2
  fclose(f);return 1;}
 int main(int argc,char**argv){FILE*f;char magic[8],kind[12];unsigned long id,h;int valid;
  if(argc<2)return 4;
- if(!strcmp(argv[1],"/RECOVER")){const char*paths[]={REQ,ACT};unsigned i;for(i=0;i<2;i++)if(access(paths[i],0)==0){char bad[80];strcpy(bad,paths[i]);strcpy(strrchr(bad,'.'),i?".OLD":".ERR");if(access(bad,0)==0||rename(paths[i],bad)){puts("Interrupted launch retained; review LOCAL.REQ/ACT and archived evidence.");return 4;}if(access("C:\\LOCSHELL\\RUN.BAT",0)==0){if(access("C:\\LOCSHELL\\RUN.ERR",0)==0||rename("C:\\LOCSHELL\\RUN.BAT","C:\\LOCSHELL\\RUN.ERR"))return 4;}report("Interrupted launch retained","Previous request was not replayed. Review launch history before retrying.",1);}return 0;}
+ if(!strcmp(argv[1],"/RECOVER")){const char*paths[]={REQ,ACT};unsigned i;for(i=0;i<2;i++)if(access(paths[i],0)==0){char bad[80],line[40]="",note[140];strcpy(bad,paths[i]);strcpy(strrchr(bad,'.'),i?".OLD":".ERR");
+  f=fopen(paths[i],"r");if(f){if(!fgets(line,sizeof line,f))line[0]=0;fclose(f);}line[strcspn(line,"\r\n")]=0;
+  /* Keep only the newest interrupted request: an older archive must not stop LOC SHELL from starting. */
+  remove(bad);if(rename(paths[i],bad)){puts("Interrupted launch retained; review LOCAL.REQ/ACT and archived evidence.");return 4;}
+  if(access("C:\\LOCSHELL\\RUN.BAT",0)==0){remove("C:\\LOCSHELL\\RUN.ERR");if(rename("C:\\LOCSHELL\\RUN.BAT","C:\\LOCSHELL\\RUN.ERR"))return 4;}
+  sprintf(note,"Previous request (%s) was not replayed. Review launch history before retrying.",line);report("Interrupted launch retained",note,1);}return 0;}
  if(!strcmp(argv[1],"/CLAIM")){f=fopen(REQ,"r");if(!f)return 0;valid=fscanf(f,"%7s %11s %lx %lx",magic,kind,&id,&h)==4;fclose(f);if(!valid||strcmp(magic,"LOC3")||access(ACT,0)==0){report("Launch handoff rejected","Invalid or already-active request; no commands were executed.",1);return 4;}if(rename(REQ,ACT))return 4;
   if(!strcmp(kind,"RESTART")){report("Restarting LOC SHELL","Settings saved; restarting the foreground service.",0);return 3;}
   if(strcmp(kind,"RUN")&&strcmp(kind,"LEARN")&&strcmp(kind,"TOOL")&&strcmp(kind,"SETUP")&&strcmp(kind,"FILE")){report("Launch handoff rejected","Unknown request type.",1);remove(ACT);return 4;}

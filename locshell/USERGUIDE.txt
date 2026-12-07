@@ -246,8 +246,10 @@ application and supervisor release their memory before the program starts.
 The launcher returns to the C:\LOCSHELL directory before restarting.
 
 A typed, checksummed handoff validates the intended command script and simple
-working-directory/executable paths. Interrupted requests are retained for
-inspection and never automatically replayed. F9 and LAUNCH.LOG distinguish a
+working-directory/executable paths. Interrupted requests are never
+automatically replayed. The newest one is kept as NET\AGENT\LOCAL.OLD (or
+LOCAL.ERR) with its script as RUN.ERR; LAUNCH.LOG names every one. F9 and
+LAUNCH.LOG distinguish a
 missing file/directory, rejected request, dispatch and program return. A return
 alone does not prove that a game or its music worked. A nonzero status is
 reported without assuming that every game treats it as a failure.

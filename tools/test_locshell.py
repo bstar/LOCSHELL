@@ -122,6 +122,23 @@ LOCHAND.EXE /CLAIM
 IF ERRORLEVEL 4 GOTO FAIL
 IF NOT ERRORLEVEL 3 GOTO FAIL
 LOCHAND.EXE /RESUME
+REM Two launches interrupted by a reboot: the second finds LOCAL.OLD and RUN.ERR.
+HTEST.EXE RUN
+LOCHAND.EXE /CLAIM
+IF ERRORLEVEL 2 GOTO FAIL
+LOCHAND.EXE /RECOVER
+IF ERRORLEVEL 4 GOTO FAIL
+HTEST.EXE RUN
+LOCHAND.EXE /CLAIM
+IF ERRORLEVEL 2 GOTO FAIL
+LOCHAND.EXE /RECOVER
+IF ERRORLEVEL 4 GOTO FAIL
+IF EXIST NET\AGENT\LOCAL.ACT GOTO FAIL
+IF EXIST RUN.BAT GOTO FAIL
+IF NOT EXIST NET\AGENT\LOCAL.OLD GOTO FAIL
+IF NOT EXIST RUN.ERR GOTO FAIL
+TYPE LAUNCH.RES > RECOVER.TXT
+DEL LAUNCH.ASK
 ECHO PASS > RESULT.TXT
 GOTO END
 :FAIL
@@ -147,6 +164,7 @@ for name, expected in [('MEMORY.TXT', 'MEMORY_MODEL_OK'), ('LEARN.TXT', 'LEARN_M
     print(text.strip())
 assert 'directory missing' in (APP / 'MISSING.TXT').read_text()
 assert 'commands changed' in (APP / 'HASH.TXT').read_text()
+assert 'Previous request (LOC3 RUN 12345678 ' in (APP / 'RECOVER.TXT').read_text(), (APP / 'RECOVER.TXT').read_text()
 assert 'retained_shell=0 retained_agent=0' in (GAME / 'FIXTURE.TXT').read_text()
 recent = (APP / 'RECENT.TXT').read_text().splitlines()
 assert len(recent) == 3 and recent[1].startswith('T 00000009 ') and recent[2].startswith('A 12345678 '), recent
