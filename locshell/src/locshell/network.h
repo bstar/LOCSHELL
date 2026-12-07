@@ -14,6 +14,11 @@ typedef struct {unsigned long id,bytes,total,seconds;unsigned state,transferring
 typedef struct {unsigned ok;unsigned long stamp,bytes;char action[12],file[80];} DNFileEvent;
 typedef enum {DN_WORK_IDLE,DN_WORK_WAITING,DN_WORK_ACTIVE,DN_WORK_DONE,DN_WORK_FAILED} DNWorkState;
 typedef struct {DNWorkState state;unsigned transfer;unsigned long bytes,total;char name[80],id[12],detail[32];} DNWork;
+/* SYSOP conversation (IRC relay to the agent on the workstation). */
+typedef enum {DS_SYSOP_OFF,DS_SYSOP_WAITING,DS_SYSOP_CONNECTING,DS_SYSOP_ONLINE} DNSysopState;
+typedef struct {unsigned state,unread,lines;char server[24],nick[17],sysop[17],channel[24],reason[64];} DNSysop;
+/* kind: S = SYSOP, M = this PC, O = someone else, I = connection notice */
+typedef struct {char kind,who[17],text[200];} DNSysopLine;
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -28,6 +33,11 @@ int ds_net_file_event(unsigned,DNFileEvent*);
 DNResult ds_net_command(DNAction,unsigned,char*,unsigned);
 void ds_net_restart_ready(void);
 int ds_net_drain(int);
+void ds_sysop_status(DNSysop*);
+int ds_sysop_line(unsigned,DNSysopLine*);
+DNResult ds_sysop_send(const char*,char*,unsigned);
+void ds_sysop_reconnect(void);
+void ds_sysop_seen(void);
 #else
 static int ds_net_poll(void){return 0;}
 static void ds_net_activity(void){}
@@ -39,6 +49,11 @@ static int ds_net_file_event(unsigned i,DNFileEvent*e){(void)i;(void)e;return 0;
 static DNResult ds_net_command(DNAction a,unsigned v,char*b,unsigned n){(void)a;(void)v;(void)n;strcpy(b,"Integrated networking is not loaded.");return DN_ERROR;}
 static void ds_net_restart_ready(void){}
 static int ds_net_drain(int cancel){(void)cancel;return 1;}
+static void ds_sysop_status(DNSysop*s){memset(s,0,sizeof *s);strcpy(s->sysop,"SYSOP");strcpy(s->reason,"Standalone shell: use LOCSHELL.BAT for SYSOP.");}
+static int ds_sysop_line(unsigned i,DNSysopLine*l){(void)i;(void)l;return 0;}
+static DNResult ds_sysop_send(const char*t,char*b,unsigned n){(void)t;(void)n;strcpy(b,"Integrated networking is not loaded.");return DN_ERROR;}
+static void ds_sysop_reconnect(void){}
+static void ds_sysop_seen(void){}
 #endif
 #ifdef __cplusplus
 }

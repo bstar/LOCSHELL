@@ -22,6 +22,7 @@ if shell_source:shutil.copyfile(Path(shell_source)/'style.h',B/'LOCSTYLE.H')
 if shell_source:shutil.copyfile(Path(shell_source)/'profile.h',B/'LOCPROF.H')
 shutil.copyfile(R/'management/NETVIEWS.H',S/'APPS/FTPSRV/NETVIEWS.H')
 shutil.copyfile(R/'management/SHELLBACK.CPP',S/'APPS/FTPSRV/SHELLBACK.CPP')
+shutil.copyfile(R/'management/SYSOP.H',S/'APPS/FTPSRV/SYSOP.H')
 shutil.copyfile(R/'management/SHELLTEST.H', S/'APPS/FTPSRV/SHELLTEST.H')
 shutil.copyfile(R/'management/DASHBOARD.H', S/'APPS/FTPSRV/DASHBOARD.H')
 if shell_source:

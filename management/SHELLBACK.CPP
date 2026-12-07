@@ -25,6 +25,7 @@ static int shellStarting=1;
 static int shellTransfers(void){unsigned i,n=0;for(i=0;i<FtpClient::activeClients;i++){
  FtpClient*c=FtpClient::activeClientsTable[i];if(c->dataXferState!=FtpClient::DL_NotActive||c->file||c->pendingOutput())n++;
 }return n;}
+#include "SYSOP.H"
 #ifdef LOC_SHELL_TEST
 #include "SHELLTEST.H"
 #endif
@@ -43,6 +44,7 @@ extern "C" int ds_net_poll(void){
  if(FtpClient::activeClients){rr.h.ah=0x2f;int86x(0x21,&rr,&rr,&ss);dtaSeg=ss.es;dtaOff=rr.x.bx;}
  rc=shellService();
  if(dtaSeg){segread(&ss);ss.ds=dtaSeg;rr.h.ah=0x1a;rr.x.dx=dtaOff;int86x(0x21,&rr,&rr,&ss);}
+ if(!rc)sysopService();
  if(rc){shellJobReady=access("C:\\LOCSHELL\\NET\\JOBS\\LOCK\\READY",0)==0;return DN_JOB;}
  shellWatchImage();
  if(shellDrain&&!shellTransfers()){
@@ -52,6 +54,7 @@ extern "C" int ds_net_poll(void){
  if(shellReload&&!FtpClient::activeClients&&(!shellReloadPause||Timer_diff(shellReloadPause,TIMER_GET_CURRENT())>TIMER_MS_TO_TICKS(30000))){daActivity();return DN_RELOAD;}
  if(daSleeping){if(ds_shell_mouse_wake())daActivity();else if(biosIsKeyReady()){uint16_t k=biosKeyRead();daHandleKey(k);}else return 2;}
 
+ if(sysopChanged){sysopChanged=0;return 1;}
  return slept&&!daSleeping?1:0;
 }
 extern "C" void ds_net_activity(void){daActivity();}
@@ -106,7 +109,7 @@ int main(int argc,char **argv){
 #endif
  if(!diagnose&&shellSaveState()&&shellJobReady){FILE*f=fopen("C:\\LOCSHELL\\RESUME.REQ","w");if(f)fclose(f);}
  daActivity();shellVisible=0;
- if(stackReady){for(unsigned i=0;i<FtpClient::activeClients;i++)endSession(FtpClient::activeClientsTable[i]);Utils::endStack();}
+ if(stackReady){sysopShutdown();for(unsigned i=0;i<FtpClient::activeClients;i++)endSession(FtpClient::activeClientsTable[i]);Utils::endStack();}
  if(LogFile)fclose(LogFile);
  /* The supervisor exits before START.BAT executes this request. */
  if(shellRestart)remove("C:\\LOCSHELL\\RUN.BAT");

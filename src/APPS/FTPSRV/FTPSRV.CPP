@@ -3992,6 +3992,12 @@ static int initSrv( void ) {
     requestedTcpBuffers = TCP_MAX_XMIT_BUFS;
   }
 
+#ifdef LOC_SHELL_EMBEDDED
+  // One more for the SYSOP conversation link to the workstation relay.
+  if ( requestedSockets < TCP_MAX_SOCKETS ) requestedSockets++;
+  if ( requestedTcpBuffers + 2 <= TCP_MAX_XMIT_BUFS ) requestedTcpBuffers += 2;
+#endif
+
 
   if ( Utils::initStack( requestedSockets, requestedTcpBuffers, ctrlBreakHandler, ctrlBreakHandler ) ) {
     addToScreen( 1, "\nFailed to initialize TCP/IP - exiting\n" );
