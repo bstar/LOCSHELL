@@ -1,5 +1,8 @@
-static const char *view_names[]={"Games","FTP server","Clients","Transfers","Activity","Screensavers","Tools","Dashboard"};
-static int view_sel[8],view_top[8];
+static const char *view_names[]={"Games","FTP server","Clients","Transfers","Activity","Screensavers","Tools","Dashboard","SYSOP Conversation"};
+static int view_sel[9],view_top[9];
+/* Nav entries top to bottom: Dashboard (14), views 0-6, browse groups 7-13, SYSOP (15). */
+static const signed char nav_order[16]={14,0,1,2,3,4,5,6,7,8,9,10,11,12,13,15};
+static int nav_current(void){return shell_view==7?14:shell_view==8?15:shell_view;}
 static int saver_selection_loaded;
 /* Must match daSaverNames in DASHBOARD.H; LOC_MI2_SAVER is set when the build links it. */
 #ifdef LOC_MI2_SAVER
@@ -16,7 +19,7 @@ static void footer_draw(const char *text,int keys) {
 static void view_footer(const char *keys){footer_draw(keys,1);}
 static void view_notice(const char *text){footer_draw(text,0);}
 static void view_nav(void) {
- int i;char label[24];
+ int i;char label[24];DNSysop sy;
  fill(0,2,18,21,A_NORMAL);
  for(i=2;i<23;i++)cell(18,i,A_BORDER,179);
  sprintf(label,"%cDashboard    F2",shell_view==7?16:' ');put(1,2,16,nav_focus==14?A_SELECT:A_NORMAL,label);
@@ -27,6 +30,12 @@ static void view_nav(void) {
   sprintf(label,"%c%s",active?16:' ',i<7?view_names[i]:browse_names[i-7]);
   put(1,i<7?3+i:12+i-7,16,a,label);
  }
+ ds_sysop_status(&sy);
+ put(2,20,15,A_NORMAL,"SYSOP");
+ if(sy.unread&&shell_view!=8)sprintf(label,"%cConversation%3u",' ',sy.unread>99?99:sy.unread);
+ else sprintf(label,"%cConversation",shell_view==8?16:' ');
+ put(1,21,16,nav_focus==15?A_SELECT:A_NORMAL,label);
+ if(sy.unread&&shell_view!=8&&nav_focus!=15)put(14,21,3,(A_NORMAL&0xf0)|0x0e,label+13);
 }
 static void shell_frame(int inactive) {
  int i;
@@ -42,7 +51,8 @@ static void shell_frame(int inactive) {
 }
 static void view_open(int index) {
  nav_focus=-1;mouse_row=-1;
- if(index==14)shell_view=7;
+ if(index==15)shell_view=8;
+ else if(index==14)shell_view=7;
  else if(index<7)shell_view=index;
  else {shell_view=0;choose_group(index-8);}
  main_valid=0;
@@ -52,23 +62,93 @@ static int view_click(void) {
  if(my==2){view_open(14);return 1;}
  if(my>=3&&my<=9){view_open(my-3);return 1;}
  if(my>=12&&my<=18){view_open(my-12+7);return 1;}
+ if(my==20||my==21){view_open(15);return 1;}
  return 1; /* Sidebar padding never falls through to content actions. */
 }
 static int view_input(int k) {
- if(k==9||k==K_SHIFT_TAB){nav_focus=nav_focus<0?shell_view:-1;main_valid=0;return 1;}
+ if(k==9||k==K_SHIFT_TAB){nav_focus=nav_focus<0?nav_current():-1;main_valid=0;return 1;}
  if(nav_focus<0) {
-  if(k==K_LEFT){nav_focus=shell_view;main_valid=0;return 1;}
+  /* Left moves to the nav, except in the SYSOP view where it edits the message. */
+  if(k==K_LEFT&&shell_view!=8){nav_focus=nav_current();main_valid=0;return 1;}
   return 0;
  }
- if(k==K_UP||k==K_DOWN){nav_focus=(nav_focus+(k==K_DOWN?1:14))%15;main_valid=0;return 1;}
- if(k==K_HOME){nav_focus=0;main_valid=0;return 1;}
- if(k==K_END){nav_focus=14;main_valid=0;return 1;}
+ if(k==K_UP||k==K_DOWN){int i=0;while(i<15&&nav_order[i]!=nav_focus)i++;nav_focus=nav_order[(i+(k==K_DOWN?1:15))%16];main_valid=0;return 1;}
+ if(k==K_HOME){nav_focus=14;main_valid=0;return 1;}
+ if(k==K_END){nav_focus=15;main_valid=0;return 1;}
  if(k==13||k==K_RIGHT){view_open(nav_focus);return 1;}
  if(k==27){nav_focus=-1;main_valid=0;return 1;}
  return 0;
 }
 static void network_action(DNAction action,unsigned value){char msg[100];DNResult r=ds_net_command(action,value,msg,sizeof msg);main_valid=0;if(r==DN_ERROR)info(msg);else if(*msg)strncpy(notice,msg,sizeof notice-1);}
 static void network_idle_edit(void){DNSnapshot s;char text[6];unsigned pos=0;int k;ds_net_snapshot(&s);sprintf(text,"%u",s.idle);for(;;){main_draw(1);window(8,7,64,10,"Screensaver timeout");put(11,9,58,A_PANEL,"Seconds before starting (0 disables, maximum 3600)");input_draw(11,11,8,1,text,pos,1);dialog_keys("~Enter~ Save  ~Esc~ Cancel");k=event();if(k==27)return;if(k==13){char*end;unsigned long n=strtoul(text,&end,10);if(!*text||*end||n>3600){info("Enter 0 to 3600 seconds.");continue;}network_action(DN_IDLE,(unsigned)n);return;}if(k>=0)input_key(text,sizeof text,&pos,k,0);}}
+/* SYSOP Conversation: chat with the agent on the workstation through the relay. */
+#define SYSOP_ROWS 16
+static char sysop_text[200];static unsigned sysop_pos,sysop_scroll;
+static int sysop_wrap(const char*s,int w,int*start,int*len,int max){
+ int n=0,at=0,size=(int)strlen(s);
+ while(n<max){int width=n?w-2:w,cut;
+  while(s[at]==' ')at++;
+  if(n&&at>=size)break;
+  cut=size-at<=width?size-at:width;
+  if(at+cut<size){int k=cut;while(k>width/2&&s[at+k]!=' ')k--;if(s[at+k]==' ')cut=k;}
+  start[n]=at;len[n]=cut;n++;at+=cut;
+  if(at>=size)break;
+ }
+ return n;
+}
+static void sysop_label(const DNSysopLine*l,char*out){
+ if(l->kind=='I')sprintf(out,"* %.180s",l->text);
+ else sprintf(out,"%.16s: %.200s",l->kind=='M'?"You":l->who,l->text);
+}
+static unsigned sysop_ink(char kind){return kind=='S'?0x0e:kind=='M'?0x0b:kind=='I'?0x07:0x0a;}
+static void sysop_draw(unsigned a,int inactive){
+ DNSysop sy;DNSysopLine l;char text[230],row[64];int start[8],len[8],n,i,j,total=0,first,y;
+ static const char*states[]={"Offline","Waiting to retry","Connecting","Online"};
+ ds_sysop_status(&sy);if(!inactive)ds_sysop_seen();
+ sprintf(row,"%s",states[sy.state<4?sy.state:0]);put(79-(int)strlen(row),2,(int)strlen(row),sy.state==DS_SYSOP_ONLINE?((a&0xf0)|0x0a):a,row);
+ for(i=0;ds_sysop_line(i,&l);i++){sysop_label(&l,text);total+=sysop_wrap(text,CONTENT_W,start,len,8);}
+ if(!total){
+  static const char*about[]={"SYSOP is the agent on your workstation. Ask it in plain words",
+   "to install a game, check a disk, fix a setup or explain an error.",
+   "It works over FTP and jobs, and asks before changing anything.","",
+   "Set up once, on the workstation:",
+   "  python3 management/sysop.py init",
+   "  python3 management/sysop.py serve",
+   "Then save the output of  sysop.py cfg  as C:\\LOCSHELL\\SYSOP.CFG."};
+  for(i=0;i<8;i++)put(LIST_X,5+i,CONTENT_W,a,about[i]);
+ }
+ if((int)sysop_scroll>total-SYSOP_ROWS)sysop_scroll=total>SYSOP_ROWS?total-SYSOP_ROWS:0;
+ first=total-SYSOP_ROWS-(int)sysop_scroll;if(first<0)first=0;y=0;
+ for(i=0;ds_sysop_line(i,&l);i++){
+  sysop_label(&l,text);n=sysop_wrap(text,CONTENT_W,start,len,8);
+  for(j=0;j<n;j++,y++){
+   int r=y-first,x=LIST_X+(j?2:0);
+   if(r<0||r>=SYSOP_ROWS)continue;
+   memcpy(row,text+start[j],len[j]);row[len[j]]=0;
+   put(LIST_X,4+r,CONTENT_W,a,"");put(x,4+r,CONTENT_W-(j?2:0),a,row);
+   if(!j&&!inactive){int w=(int)(strchr(text,':')&&l.kind!='I'?strchr(text,':')-text+1:1);put(LIST_X,4+r,w,(a&0xf0)|sysop_ink(l.kind),row);}
+  }
+ }
+ if(sysop_scroll){sprintf(row,"%u more below",sysop_scroll);put(79-(int)strlen(row),3,(int)strlen(row),a,row);}
+ put(LIST_X,21,2,a,">");
+ input_draw(LIST_X+2,21,CONTENT_W-2,1,sysop_text,sysop_pos,!inactive&&nav_focus<0);
+ if(!*notice)put(LIST_X,22,CONTENT_W,a,sy.state==DS_SYSOP_ONLINE?"Ask in plain words; changes wait for your yes. Type !help.":sy.reason);
+ view_footer("~Tab~ Nav  ~Enter~ Send  ~PgUp~/~PgDn~ Scroll  ~F5~ Reconnect");
+}
+static int sysop_input(int k){
+ char msg[100];
+ if(k==13){if(!*sysop_text)return 1;
+  if(ds_sysop_send(sysop_text,msg,sizeof msg)==DN_ERROR){strncpy(notice,msg,sizeof notice-1);return 1;}
+  *sysop_text=0;sysop_pos=0;sysop_scroll=0;return 1;}
+ if(k==319){ds_sysop_reconnect();strcpy(notice,"Reconnecting to SYSOP...");return 1;}
+ if(k==K_PGUP){sysop_scroll+=SYSOP_ROWS/2;return 1;}
+ if(k==K_PGDN){sysop_scroll=sysop_scroll>SYSOP_ROWS/2?sysop_scroll-SYSOP_ROWS/2:0;return 1;}
+ if(k==K_UP){sysop_scroll++;return 1;}
+ if(k==K_DOWN){if(sysop_scroll)sysop_scroll--;return 1;}
+ if(k==-1)return 1;
+ if(k>=32&&k<127||k==8||k==1||k==K_DELETE||k==K_LEFT||k==K_RIGHT||k==K_HOME||k==K_END)input_key(sysop_text,sizeof sysop_text,&sysop_pos,k,0);
+ return 1;
+}
 static void network_view_draw(int inactive) {
  DNSnapshot s;DNClient c;int i,row=0,n=0;char line[160];
  unsigned a=inactive?A_IDLE:A_NORMAL;
@@ -115,12 +195,15 @@ static void network_view_draw(int inactive) {
  } else if(shell_view==6) {
   for(i=view_top[6];i<14&&row<19;i++,row++)put(LIST_X,4+row,CONTENT_W,i==view_sel[6]?A_SELECT:a,tool_names[i]);
   view_footer("~Tab~ Nav  ~\x18\x19~ Select  ~Enter~ Run  ~H~elp");
+ } else if(shell_view==8) {
+  sysop_draw(a,inactive);
  }
  if(*notice)put(LIST_X,22,CONTENT_W,a,notice);
  main_valid=0;
 }
 static int network_input(int k){DNSnapshot s;DNClient c;int *sel=&view_sel[shell_view],*top=&view_top[shell_view],count=0,i,found=-1;char msg[140];ds_net_snapshot(&s);
  if(k==27){shell_view=7;main_valid=0;return 1;} /* Esc: back to the Dashboard */
+ if(shell_view==8)return sysop_input(k);
  if(shell_view==1){if(k=='s'||k=='S')network_action(DN_START,0);else if(k=='t'||k=='T'||k=='x'||k=='X')network_action(DN_STOP,0);else if(k=='r'||k=='R')network_action(DN_RESTART,0);else if(k=='a'||k=='A')network_action(DN_AUTOSTART,!s.autostart);else if(k=='b'||k=='B')network_action(DN_BEEP,!s.beeper);else if(k==-1){if(over(LIST_X,10,CONTENT_W,1))network_action(DN_AUTOSTART,!s.autostart);if(over(LIST_X,11,CONTENT_W,1))network_action(DN_BEEP,!s.beeper);if(over(23,15,15,1))network_action(DN_START,0);if(over(43,15,15,1))network_action(DN_STOP,0);if(over(63,15,15,1))network_action(DN_RESTART,0);}return 1;}
  if(shell_view==2||shell_view==3){for(i=0;ds_net_client(i,&c);i++)if(shell_view==2||c.transferring){if(count==*sel)found=i;count++;}}
  else count=shell_view==5?SAVER_COUNT:shell_view==6?14:32;

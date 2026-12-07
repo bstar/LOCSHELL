@@ -1478,7 +1478,8 @@ static int menu(int root) {
     static const char *file[] = {"~R~un Selected...       Ctrl+R", "~C~onfigure Selected... Ctrl+C",
                                  "~B~rowse and Run...     Ctrl+F", "~L~ock...",
                                  "E~x~it                  Ctrl+X"};
-    static const char *view[] = {"~B~ack", "~A~rrange By          >", "~S~ort By             >", "~D~ashboard            F2"};
+    static const char *view[] = {"~B~ack", "~A~rrange By          >", "~S~ort By             >", "~D~ashboard            F2",
+                                 "S~Y~SOP Conversation    F3"};
     static const char *edit[] = {"~A~dd...                Ctrl+A", "~E~dit...               Ctrl+E",
                                  "~D~elete...             Ctrl+D"};
     static const char *help[] = {"~A~bout                 Ctrl+B", "Change ~L~og...         Ctrl+L"};
@@ -1489,7 +1490,7 @@ static int menu(int root) {
     for (;;) {
         x = 1 + root * 6;
         labels = root == 0 ? file : root == 1 ? view : root == 2 ? edit : help;
-        items = root == 0 ? 5 : root == 1 ? 4 : root == 2 ? 3 : 2;
+        items = root == 0 ? 5 : root == 1 ? 5 : root == 2 ? 3 : 2;
         if (choice >= items)
             choice = 0;
         main_draw(1);
@@ -1595,6 +1596,7 @@ static int menu(int root) {
                 return 0;
             }
             if(root==1&&choice==3){shell_view=7;nav_focus=-1;main_valid=0;return 0;}
+            if(root==1&&choice==4){shell_view=8;nav_focus=-1;main_valid=0;return 0;}
             if (root == 1 && choice > 0) {
                 sub = choice - 1;
                 sub_choice = 0;
@@ -1618,7 +1620,7 @@ static void prefs_load(void) {
         return;
     while (fgets(line, sizeof(line), f)) {
         if(!strncmp(line,"DASHBOARD=1",11))dashboard_seen=1;
-        else if(!strncmp(line,"VIEW=",5)){int v=atoi(line+5);if(v>=0&&v<8)shell_view=v;}
+        else if(!strncmp(line,"VIEW=",5)){int v=atoi(line+5);if(v>=0&&v<9)shell_view=v;}
         else if (!strncmp(line, "LOCK=", 5))
             locked = atoi(line + 5) != 0;
         else if (!strncmp(line, "SORT=", 5))
@@ -1757,7 +1759,8 @@ int main(int argc, char **argv) {
         if(k==-2)continue;
         if(k==323){launch_report();main_valid=0;continue;}
         if(k==316){shell_view=7;nav_focus=-1;main_valid=0;continue;}
-        if(k==322){shell_view=(shell_view+1)%8;nav_focus=-1;main_valid=0;continue;}
+        if(k==322){shell_view=(shell_view+1)%9;nav_focus=-1;main_valid=0;continue;}
+        if(k==317){shell_view=8;nav_focus=-1;main_valid=0;continue;}
         if(k==-1&&over(76,0,3,1)){action(ACT_EXIT);continue;}
         if(k==-1&&my==1&&mx>=1&&mx<23&&(mx-1)%6<4){
             a=menu((mx-1)/6);

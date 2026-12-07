@@ -22,6 +22,14 @@ int ds_net_file_event(unsigned i,DNFileEvent*e){if(i||!show_change)return 0;*e=m
 DNResult ds_net_command(DNAction a,unsigned v,char*b,unsigned n){(void)a;(void)v;(void)n;b[0]=0;return DN_OK;}
 void ds_net_restart_ready(void){}
 int ds_net_drain(int cancel){(void)cancel;return 1;}
+static DNSysop mock_sysop;static unsigned mock_sysop_lines,mock_seen;static char mock_sent[200];
+static const DNSysopLine mock_lines[]={{'I',"","Connected. Ask SYSOP anything; changes wait for your yes."},{'M',"GREENTREE","how full is D:?"},
+ {'S',"SYSOP","D: has 36 MB free of 120 MB. The largest folders are GAMES\\RPG (31 MB) and GAMES\\ADVENTURE (22 MB), so there is room for two more floppy-era games."}};
+void ds_sysop_status(DNSysop*s){*s=mock_sysop;}
+int ds_sysop_line(unsigned i,DNSysopLine*l){if(i>=mock_sysop_lines)return 0;*l=mock_lines[i];return 1;}
+DNResult ds_sysop_send(const char*t,char*b,unsigned n){(void)n;*b=0;if(mock_sysop.state!=DS_SYSOP_ONLINE){strcpy(b,"Not connected to SYSOP yet. F5 retries now.");return DN_ERROR;}strcpy(mock_sent,t);return DN_OK;}
+void ds_sysop_reconnect(void){}
+void ds_sysop_seen(void){mock_seen=1;mock_sysop.unread=0;}
 time_t time(time_t*p){time_t value=1700000000L;if(p)*p=value;return value;}
 static void require(int ok,const char*message){checks++;if(!ok){finish_screen();fprintf(report,"FAIL %u %s\n",checks,message);fclose(report);exit(1);}}
 static int at(unsigned x,unsigned y,const char*s){while(*s){if((screen[y*80+x++]&255)!=(unsigned char)*s++)return 0;}return 1;}
@@ -62,6 +70,25 @@ int main(void){LPRecent recent[LP_RECENT_MAX];unsigned n,i;unsigned long id,word
  mx=33;require(hint_click(-1)==-1,"clicking between hints is an ordinary click");
  require(dashboard_input(27)&&shell_view==7,"Esc on the Dashboard stays home");
  shell_view=4;require(network_input(27)&&shell_view==7,"Esc in any view returns to the Dashboard");
+ /* SYSOP Conversation: nav entry, unread count, offline setup notes, chat, send. */
+ mock_sysop.state=DS_SYSOP_OFF;strcpy(mock_sysop.reason,"Not set up: C:\\LOCSHELL\\SYSOP.CFG is missing.");
+ shell_view=7;nav_focus=-1;main_draw(0);require(at(2,20,"SYSOP")&&at(2,21,"Conversation"),"SYSOP Conversation is advertised in the nav");
+ nav_focus=13;view_input(K_DOWN);require(nav_focus==15,"nav moves from the last browse group to SYSOP");view_input(K_DOWN);require(nav_focus==14,"nav wraps from SYSOP to the Dashboard");view_input(K_UP);require(nav_focus==15,"nav wraps up to SYSOP");
+ view_input(13);require(shell_view==8&&nav_focus==-1,"Enter on the nav entry opens SYSOP Conversation");
+ main_draw(0);require(at(LIST_X,2,"SYSOP Conversation")&&at(LIST_X,5,"SYSOP is the agent on your workstation"),"empty conversation explains SYSOP");
+ require(at(LIST_X,22,"Not set up: C:\\LOCSHELL\\SYSOP.CFG is missing."),"offline reason is shown");
+ sysop_input('h');sysop_input('i');sysop_input(13);require(strstr(notice,"Not connected")!=NULL&&!strcmp(sysop_text,"hi"),"offline send keeps the text and explains");notice[0]=0;
+ shell_view=7;mock_sysop.state=DS_SYSOP_ONLINE;mock_sysop.unread=2;mock_sysop_lines=3;main_draw(0);require(at(1,21," Conversation  2"),"unread replies show in the nav");
+ mx=5;my=21;require(view_click()&&shell_view==8,"clicking the nav entry opens SYSOP");
+ mock_seen=0;main_draw(0);require(mock_seen&&at(73,2,"Online"),"opening the view marks replies seen and shows Online");
+ require(at(LIST_X,4,"* Connected.")&&at(LIST_X,5,"You: how full is D:?")&&at(LIST_X,6,"SYSOP: D: has 36 MB free"),"conversation lines render with speakers");
+ require(at(LIST_X,7,"  ")&&!at(LIST_X+2,7," "),"long replies wrap with an indent");
+ require(at(25,1,"Tab Nav  Enter Send"),"SYSOP key hints are in the hint bar");
+ require(!view_input(K_LEFT),"Left edits the message in SYSOP instead of opening the nav");
+ sysop_input(K_HOME);sysop_input('S');sysop_input(K_END);sysop_input('!');require(!strcmp(sysop_text,"Shi!"),"message line edits");
+ sysop_input(13);require(!strcmp(mock_sent,"Shi!")&&!*sysop_text,"Enter sends the message and clears the line");
+ shell_view=8;require(network_input(27)&&shell_view==7,"Esc in SYSOP returns to the Dashboard");
+ mock_sysop_lines=0;mock_sysop.unread=0;my=1;
  mx=10;require(hint_click(-1)==-1,"menu titles keep their own clicks");
  shell_view=0;main_draw(0);mx=46;require(hint_click(-1)==318,"function key hints click as their key");
  mx=26;require(hint_click(-1)==9,"Tab hint clicks as Tab");
